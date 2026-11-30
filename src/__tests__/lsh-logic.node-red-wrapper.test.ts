@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { ClickType, LSH_WIRE_PROTOCOL_MAJOR, LshProtocol } from "labo-smart-home-coordinator";
 import type { DeviceRegistrySnapshot, SystemConfig } from "labo-smart-home-coordinator";
 
@@ -61,6 +62,23 @@ describe("LshLogicNode wrapper", () => {
     );
   });
 
+  it("waits for all nodes, replays subscriptions on redeploy and detaches on close", async () => {
+    const events = new EventEmitter();
+    const node = createMockNode();
+    const instance = new LshLogicNode(node as unknown as Node, defaultNodeConfig, events);
+    activeInstances.push(instance);
+    await instance.flush();
+    expect(getOutputFrames(node, NodeOutput.Configuration)).toEqual([]);
+    events.emit("flows:started");
+    const first = getOutputFrames(node, NodeOutput.Configuration);
+    expect(first).toHaveLength(3);
+    expect(first[0]).toEqual({ action: "unsubscribe", topic: true });
+    events.emit("flows:started");
+    expect(getOutputFrames(node, NodeOutput.Configuration)).toEqual([...first, ...first]);
+    await new Promise<void>((done) => getRegisteredHandler<CloseHandler>(node, "close")(done));
+    expect(events.listenerCount("flows:started")).toBe(0);
+  });
+
   it("starts the standalone coordinator and emits Node-RED subscription control messages", async () => {
     const node = createMockNode();
     const instance = createInstance(node, {
@@ -82,7 +100,10 @@ describe("LshLogicNode wrapper", () => {
         {
           action: "subscribe",
           qos: 1,
-          topic: ["homie/5/source/$state", "homie/5/target/$state"],
+          topic: ["homie/5/source/$state", "homie/5/target/$state"].map((topic) => ({
+            topic,
+            qos: 1,
+          })),
         },
         {
           action: "subscribe",
@@ -96,7 +117,7 @@ describe("LshLogicNode wrapper", () => {
             "LSH/target/conf",
             "LSH/target/events",
             "LSH/target/state",
-          ],
+          ].map((topic) => ({ topic, qos: 2 })),
         },
       ]),
     );

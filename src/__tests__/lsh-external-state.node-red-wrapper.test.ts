@@ -326,6 +326,23 @@ describe("LshExternalStateNode wrapper", () => {
     });
   });
 
+  it("keeps an immediately stored state when an older retry becomes ready", () => {
+    jest.useFakeTimers();
+    try {
+      const node = createMockNode();
+      const values = useContextMap(node, "global");
+      registerExternalStateNode(node);
+      sendInput(node, { topic: "lamp", payload: "ON" });
+      values.set("lsh_config", { otherDevicesPrefix: "other_devices" });
+      sendInput(node, { topic: "lamp", payload: "OFF" });
+      jest.advanceTimersByTime(500);
+      expect(values.get("other_devices.lamp.state")).toBe(false);
+      expect(node.send).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("defers startup messages until the exported config prefix is available", () => {
     jest.useFakeTimers();
     try {

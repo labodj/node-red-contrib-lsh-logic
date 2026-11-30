@@ -75,7 +75,19 @@ export class LshLogicNode {
   private registrySnapshot: DeviceRegistrySnapshot = {};
   private configuredDeviceCount = 0;
 
-  public constructor(node: Node, config: LshLogicNodeDef) {
+  private flowsStarted: boolean;
+  private readonly onFlowsStarted = (): void => {
+    this.flowsStarted = true;
+    this.lastSubscriptionSignature = null;
+    this.emitSubscriptionMessages();
+  };
+
+  public constructor(
+    node: Node,
+    config: LshLogicNodeDef,
+    private readonly events?: NodeAPI["events"],
+  ) {
+    this.flowsStarted = !events;
     this.node = node;
     this.config = normalizeNodeConfig(config);
     this.coordinator = new LaboSmartHomeCoordinator({
@@ -84,6 +96,7 @@ export class LshLogicNode {
       otherActorStateReader: this.getContext(this.config.otherActorsContext),
     });
 
+    events?.on("flows:started", this.onFlowsStarted);
     this.wireCoordinatorEvents();
     this.registerNodeEventHandlers();
     this.initPromise = this.initialize();
@@ -196,11 +209,13 @@ export class LshLogicNode {
 
   private async handleClose(): Promise<void> {
     this.isClosing = true;
+    this.events?.removeListener("flows:started", this.onFlowsStarted);
     await this.initPromise.catch(() => undefined);
     await this.coordinator.stop();
   }
 
   private emitSubscriptionMessages(): void {
+    if (!this.flowsStarted) return;
     const subscriptions = this.coordinator.getSubscriptions();
     const subscriptionMessages = buildNodeRedSubscriptionMessages(subscriptions);
     const signature = JSON.stringify(subscriptionMessages);
@@ -208,7 +223,12 @@ export class LshLogicNode {
     if (signature !== this.lastSubscriptionSignature) {
       this.lastSubscriptionSignature = signature;
       this.node.debug("MQTT topic set changed. Reconfiguring runtime subscriptions.");
-      this.send({ [NodeOutput.Configuration]: subscriptionMessages as unknown as NodeMessage[] });
+      this.send({
+        [NodeOutput.Configuration]: [
+          { action: "unsubscribe", topic: true },
+          ...subscriptionMessages,
+        ] as unknown as NodeMessage[],
+      });
     } else {
       this.node.debug("MQTT topic set unchanged. Skipping runtime subscription reconfiguration.");
     }
@@ -318,7 +338,7 @@ const nodeRedModule = function (RED: NodeAPI) {
   function LshLogicNodeWrapper(this: Node, config: LshLogicNodeDef) {
     RED.nodes.createNode(this, config);
     try {
-      new LshLogicNode(this, config);
+      new LshLogicNode(this, config, RED.events);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.error(`Invalid node configuration: ${message}`);

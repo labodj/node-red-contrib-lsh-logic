@@ -447,6 +447,22 @@ describe("LshActuatorSyncNode wrapper", () => {
     expect(node.warn).toHaveBeenCalledWith("No authoritative LSH state for j1/7.");
   });
 
+  it("cancels an older deferred command when the latest input is already satisfied", () => {
+    jest.useFakeTimers();
+    try {
+      const node = createMockNode();
+      registerSyncNode(node);
+      const target = { deviceId: "j1", actuatorId: "7" };
+      sendInput(node, { ...target, payload: { ison: true } });
+      setContextExports(node);
+      sendInput(node, { ...target, payload: { ison: false } });
+      jest.advanceTimersByTime(500);
+      expect(node.send).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("defers startup messages until LSH state becomes authoritative", () => {
     jest.useFakeTimers();
     try {

@@ -294,6 +294,9 @@ export class LshActuatorSyncNode {
       return null;
     }
 
+    const key = this.targetKey(target);
+    clearTimeout(this.pendingSyncs.get(key)?.timer);
+    this.pendingSyncs.delete(key);
     const result = this.tryBuildCommand(target);
     if (result === "missing-config" || result === "unknown-state") {
       return this.deferOrSkip(target, result);
@@ -380,14 +383,6 @@ export class LshActuatorSyncNode {
    */
   private queuePendingSync(pending: PendingSync): void {
     const targetKey = this.targetKey(pending);
-    const existing = this.pendingSyncs.get(targetKey);
-    if (existing !== undefined) {
-      clearTimeout(existing.timer);
-    }
-    if (pending.timer !== undefined) {
-      clearTimeout(pending.timer);
-    }
-
     // The helper keeps only the latest input per actuator. Retrying at a short
     // fixed interval avoids dropping retained startup state while still letting
     // lsh-logic finish exporting authoritative state/config snapshots.

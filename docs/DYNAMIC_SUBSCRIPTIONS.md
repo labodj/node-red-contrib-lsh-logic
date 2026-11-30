@@ -59,24 +59,26 @@ values from that stack export instead of the built-in defaults.
 
 ## What Output 4 Emits
 
-When the effective topic set changes, the node sends one subscribe control
-message per QoS level:
+After Node-RED starts all deployed nodes, output 4 sends
+`{"action":"unsubscribe","topic":true}` to clear the dedicated input. It then
+sends one subscribe message per QoS level. Each topic carries the QoS that
+Node-RED applies to that subscription. For example:
 
 ```json
 {
   "action": "subscribe",
   "qos": 2,
-  "topic": ["LSH/c1/conf", "LSH/c1/state", "LSH/c1/events", "LSH/c1/bridge"]
+  "topic": [
+    { "topic": "LSH/c1/conf", "qos": 2 },
+    { "topic": "LSH/c1/state", "qos": 2 }
+  ]
 }
 ```
 
-Homie lifecycle topics are sent in a separate QoS 1 message. The example shows
-the shape only; a real message contains every generated topic for every
-configured device.
-
-Deploys that keep the same effective topic set do not emit new subscribe
-messages. Changing only click rules or actor lists therefore does not churn
-broker subscriptions.
+A separate QoS 1 message subscribes to Homie lifecycle topics. The node
+replays the current set after a deployment so that a restarted MQTT input
+resubscribes. A runtime configuration update replaces subscriptions only if
+the list of topics or their QoS changed.
 
 ## Why Not Use One MQTT Input for Everything?
 

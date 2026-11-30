@@ -243,6 +243,9 @@ export class LshExternalStateNode {
         return;
       }
 
+      const key = update.actorName;
+      clearTimeout(this.pendingStores.get(key)?.timer);
+      this.pendingStores.delete(key);
       const result = this.tryStoreUpdate(update);
       if (result === "missing-config") {
         this.deferOrSkip(update);
@@ -390,14 +393,6 @@ export class LshExternalStateNode {
    * Stores the latest pending state for an actor and schedules the next config check.
    */
   private queuePendingStore(pending: PendingStore): void {
-    const existing = this.pendingStores.get(pending.actorName);
-    if (existing !== undefined) {
-      clearTimeout(existing.timer);
-    }
-    if (pending.timer !== undefined) {
-      clearTimeout(pending.timer);
-    }
-
     // Only the latest state for a given actor matters. Replacing earlier
     // pending work avoids replaying stale retained/live states after lsh_config
     // finally appears.
