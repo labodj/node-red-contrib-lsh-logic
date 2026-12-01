@@ -1,11 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { pack } from "./package-manifest.mjs";
 
-const raw = execFileSync("npm", ["pack", "--dry-run", "--json"], {
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "pipe"],
-});
-const packResult = JSON.parse(raw);
-const [pack] = Array.isArray(packResult) ? packResult : Object.values(packResult);
 const files = pack.files.map((entry) => entry.path).sort();
 
 const allowedFilePatterns = [
@@ -72,3 +66,7 @@ if (unexpected.length > 0 || missing.length > 0) {
 }
 
 console.log(`Verified ${files.length} packaged file(s).`);
+
+if (process.argv.includes("--with-doc-links")) {
+  await import("./validate-package-doc-links.mjs");
+}

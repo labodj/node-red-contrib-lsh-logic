@@ -113,18 +113,25 @@ jobs:
           fi
 
       - name: Pack release artifact
-        run: npm pack
+        id: pack
+        run: |
+          archive=$(npm pack --silent)
+          test -f "$archive"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           name: node-red-contrib-lsh-logic ${{ github.ref_name }}
           generate_release_notes: true
-          files: "*.tgz"
+          files: ${{ steps.pack.outputs.archive }}
+          fail_on_unmatched_files: true
 
       - name: Publish to npm
         if: steps.npm_release.outputs.already_published != 'true'
-        run: npm publish --provenance
+        env:
+          ARCHIVE: ${{ steps.pack.outputs.archive }}
+        run: npm publish "./$ARCHIVE" --provenance
 
       - name: Skip npm publish for existing versions
         if: steps.npm_release.outputs.already_published == 'true'

@@ -1,24 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pack, repoRoot } from "./package-manifest.mjs";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const packOutput = execFileSync("npm", ["pack", "--dry-run", "--json"], {
-  cwd: repoRoot,
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "pipe"],
-});
-const packResult = JSON.parse(packOutput);
-const packEntries = Array.isArray(packResult) ? packResult : Object.values(packResult);
-if (packEntries.length !== 1) {
-  throw new Error("Expected npm pack --dry-run --json to return exactly one package entry");
-}
-
-const packagedFiles = new Set(
-  packEntries[0].files.map(({ path: filePath }) => normalizePath(filePath)),
-);
+const packagedFiles = new Set(pack.files.map(({ path: filePath }) => normalizePath(filePath)));
 const markdownFiles = [...packagedFiles].filter((filePath) => filePath.endsWith(".md")).sort();
 const htmlFiles = [...packagedFiles].filter((filePath) => filePath.endsWith(".html")).sort();
 
@@ -43,7 +27,7 @@ if (errors.length > 0) {
   throw new Error(`Package documentation links are not registry-safe:\n${errors.join("\n")}`);
 }
 
-console.log(`Validated package documentation links in ${packEntries[0].filename}`);
+console.log(`Validated package documentation links in ${pack.filename}`);
 for (const summary of summaries) {
   console.log(
     `- ${summary.filePath}: external=${summary.external}, anchors=${summary.anchors}, relative=${summary.relative}`,
