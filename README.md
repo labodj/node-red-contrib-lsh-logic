@@ -50,8 +50,9 @@ the **Other Actor Commands** output.
 
 ## Install
 
-Install it from the Node-RED Palette Manager, or from your Node-RED user
-directory:
+In a running [Node-RED instance](https://nodered.org/docs/getting-started/),
+open **Manage palette → Install** and search for `node-red-contrib-lsh-logic`.
+You can also install from your Node-RED user directory:
 
 ```bash
 npm install node-red-contrib-lsh-logic
@@ -61,7 +62,19 @@ Node.js 18 or newer is required.
 
 ## Basic Wiring
 
-The usual flow is small:
+If you created an installation with the
+[LSH launcher](https://github.com/labodj/labo-smart-home#quick-start),
+the flow is already wired and contains your device configuration:
+
+1. In Node-RED choose **Import → select a file** and open
+   `generated/node-red-flow.json` from your installation.
+2. Select your broker in both MQTT nodes. Review the imported tab, enable it,
+   then click **Deploy**. Use one coordinator for this group of devices.
+3. Look at the status below `lsh-logic` for the bridge and controller counts.
+   To inspect topic subscriptions, connect a Debug node to output 4 as well
+   as the existing MQTT input and deploy.
+
+For a manually configured installation, wire the nodes as follows:
 
 1. Wire `mqtt in` into `lsh-logic`.
 2. Wire output 1 to `mqtt out` for LSH commands.
