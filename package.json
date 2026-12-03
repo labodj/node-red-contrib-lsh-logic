@@ -22,7 +22,7 @@
     "audit:prod": "npm audit --omit=dev",
     "verify:package": "node scripts/verify-package.mjs",
     "verify:package-contents": "node scripts/verify-package-contents.mjs",
-    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format:check && npm run knip && npm run build && npm run verify:package-contents -- --with-doc-links && npm run verify:package && npm run test:cov && npm run audit:prod",
+    "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format:check && npm run knip && npm run build && npm run verify:package && npm run test:cov && npm run audit:prod",
     "watch": "tsc -w",
     "prepublishOnly": "npm run check",
     "test": "npm run sync:version:check && jest --no-cache --detectOpenHandles",

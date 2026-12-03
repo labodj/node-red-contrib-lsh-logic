@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -100,6 +100,15 @@ const main = async () => {
     const coordinatorTarball =
       localCoordinator === null ? null : await pack(localCoordinator.root, packagesDir);
     const tarball = await pack(root, packagesDir);
+    const manifest = await run(
+      process.execPath,
+      ["scripts/verify-package-contents.mjs", "--with-doc-links"],
+      {
+        env: { ...process.env, LSH_PACKAGE_ARCHIVE: tarball },
+      },
+    );
+    process.stdout.write(manifest.stdout);
+
     await writeFile(join(consumerDir, "package.json"), JSON.stringify({ private: true }, null, 2));
     if (coordinatorTarball !== null) {
       await run(
@@ -180,6 +189,10 @@ const main = async () => {
 
     const coordinatorNote =
       localCoordinator === null ? "" : ` with local coordinator ${localCoordinator.version}`;
+    if (process.env.LSH_PACKAGE_OUTPUT) {
+      await mkdir(process.env.LSH_PACKAGE_OUTPUT, { recursive: true });
+      await copyFile(tarball, join(process.env.LSH_PACKAGE_OUTPUT, basename(tarball)));
+    }
     console.log(`Verified local Node-RED package install from ${tarball}${coordinatorNote}`);
   } finally {
     await rm(tempRoot, { recursive: true, force: true });

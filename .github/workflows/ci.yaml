@@ -11,7 +11,7 @@ on:
 # Prevent multiple concurrent runs on the same branch/tag
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions:
   contents: read
@@ -23,10 +23,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use Node.js LTS
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "lts/*"
           cache: "npm"
@@ -35,11 +35,33 @@ jobs:
         run: npm ci
 
       - name: Run full quality gate
+        env:
+          LSH_PACKAGE_OUTPUT: ${{ runner.temp }}/tested-package
         run: npm run check
+
+      - name: Set up minimum consumer runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "18"
+          package-manager-cache: false
+
+      - name: Load the tested package on Node 18
+        working-directory: ${{ runner.temp }}/tested-package
+        run: |
+          npm install --prefix "$RUNNER_TEMP/consumer" --no-audit --no-fund ./*.tgz
+          cd "$RUNNER_TEMP/consumer"
+          node -e "require('node-red-contrib-lsh-logic')"
+
+      - name: Save tested release package
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/tested-package/*.tgz
+          if-no-files-found: error
 
   compatibility:
     name: Compatibility (Node ${{ matrix.node-version }})
-    needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -48,10 +70,10 @@ jobs:
         node-version: [22.x, 24.x]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: "npm"
@@ -76,20 +98,20 @@ jobs:
       contents: write # Required for GitHub Releases
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use Node.js LTS
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "lts/*"
           registry-url: "https://registry.npmjs.org"
           cache: "npm"
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run release quality gate
-        run: npm run check
+      - name: Download tested package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: npm-package
+          path: tested-package
 
       - name: Verify version matches tag
         run: |
@@ -105,32 +127,34 @@ jobs:
         run: |
           PKG_NAME=$(node -p "require('./package.json').name")
           PKG_VERSION=$(node -p "require('./package.json').version")
-          if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
-            echo "already_published=true" >> "$GITHUB_OUTPUT"
-            echo "Package ${PKG_NAME}@${PKG_VERSION} already exists on npm. The publish step will be skipped."
-          else
-            echo "already_published=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Pack release artifact
-        id: pack
-        run: |
-          archive=$(npm pack --silent)
-          test -f "$archive"
-          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          archives=(tested-package/*.tgz)
+          [[ ${#archives[@]} == 1 && -f "${archives[0]}" ]]
+          echo "archive=${archives[0]}" >> "$GITHUB_OUTPUT"
+          metadata="$RUNNER_TEMP/published.json"
+          status=$(curl --silent --show-error --retry 3 --output "$metadata" --write-out '%{http_code}' "https://registry.npmjs.org/$PKG_NAME/$PKG_VERSION")
+          case "$status" in
+            404) echo "already_published=false" >> "$GITHUB_OUTPUT" ;;
+            200)
+              expected=$(node -p "require(process.argv[1]).dist.integrity" "$metadata")
+              actual="sha512-$(openssl dgst -sha512 -binary "${archives[0]}" | openssl base64 -A)"
+              [[ "$actual" == "$expected" ]] || { echo "Published tarball differs from tested archive"; exit 1; }
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *) echo "Unexpected registry status $status"; exit 1 ;;
+          esac
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           name: node-red-contrib-lsh-logic ${{ github.ref_name }}
           generate_release_notes: true
-          files: ${{ steps.pack.outputs.archive }}
+          files: ${{ steps.npm_release.outputs.archive }}
           fail_on_unmatched_files: true
 
       - name: Publish to npm
         if: steps.npm_release.outputs.already_published != 'true'
         env:
-          ARCHIVE: ${{ steps.pack.outputs.archive }}
+          ARCHIVE: ${{ steps.npm_release.outputs.archive }}
         run: npm publish "./$ARCHIVE" --provenance
 
       - name: Skip npm publish for existing versions
