@@ -75,52 +75,10 @@ preview QoS values from the generated stack export.
 
 ## Minimal Example
 
-JSON files cannot contain comments. The first block is `jsonc` to explain the
-file; the second block is valid JSON that you can copy.
-
-```jsonc
-{
-  // Every LSH device known to the orchestration layer.
-  "devices": [
-    {
-      // Device ID. It must match MQTT topics exactly, for example LSH/c1/state.
-      "name": "c1",
-
-      // Optional actions fired by long-click events from this device.
-      "longClickButtons": [
-        {
-          // Button ID reported by the controller event.
-          "id": 1,
-
-          // LSH devices controlled by this long-click.
-          "actors": [
-            {
-              // Target device. It must exist in devices[].
-              "name": "j1",
-
-              // true means the whole target device is affected.
-              "allActuators": true,
-
-              // Must be empty when allActuators is true.
-              "actuators": [],
-            },
-          ],
-
-          // Optional non-LSH targets emitted on output 2.
-          "otherActors": ["zigbee_table_lamp"],
-        },
-      ],
-    },
-
-    // A device can be listed only to make it known and monitored.
-    {
-      "name": "j1",
-    },
-  ],
-}
-```
-
-Copyable JSON:
+Copy this JSON into **System Config**. Button 1 on `c1` controls every
+actuator on `j1`, so `actuators` is empty. The non-LSH target
+`zigbee_table_lamp` produces an intent on output 2. Replace the sample
+IDs with the ones your controller reports.
 
 ```json
 {

@@ -89,8 +89,13 @@ Dynamic subscriptions are the recommended setup. Leave the `mqtt in` topic empty
 and let `lsh-logic` keep the topic list aligned with the devices in the inline
 System Config.
 
-Example import:
-[examples/lsh-logic.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-logic.json)
+For a manual installation, import
+[examples/lsh-logic.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-logic.json).
+Select your broker in both MQTT nodes (the example uses the hostname `mosquitto`).
+In **System Config**, replace the sample devices `device1` and `device2` and their
+action targets with your controller names and actuator IDs. Connect a Debug node
+to output 4 before deploying. Its subscribe message should include
+`LSH/<your-device>/state` with the default topic root.
 
 ## Configure the Node
 
@@ -178,7 +183,7 @@ Multiple `lsh-external-state` nodes can run in the same Node-RED instance. They
 do not conflict when each instance stores a different actor, or when separated
 flows intentionally use different context stores or prefixes.
 
-Example import:
+For a manual installation, import
 [examples/lsh-external-state.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-external-state.json)
 
 ![External State Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/external-state-flow.png)
@@ -201,7 +206,7 @@ Multiple `lsh-actuator-sync` nodes can run side by side. The normal pattern is
 one helper policy per downstream device, or per group of devices that share the
 same retained-message, direction, cooldown and state-parsing rules.
 
-Example import:
+For a manual installation, import
 [examples/lsh-actuator-sync.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-actuator-sync.json)
 
 ![Actuator Sync Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/actuator-sync-flow.png)

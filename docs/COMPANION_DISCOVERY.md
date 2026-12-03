@@ -58,60 +58,9 @@ Many LSH-style devices expose numeric Homie nodes where the `state` property
 should become the Home Assistant entity. `namedNodeState` keeps that setup
 short.
 
-The commented block below is `jsonc` for explanation. The Node-RED editor
-requires strict JSON, so paste the clean version after it.
-
-```jsonc
-{
-  // Shared Home Assistant device identity.
-  "deviceDefaults": {
-    // Device discovery object ID, for example lsh_c1.
-    "objectId": "lsh_{deviceId}",
-
-    // Stable Home Assistant device identifier.
-    "identifiers": ["LSH_{deviceId}"],
-
-    // Public branding shown in Home Assistant.
-    "manufacturer": "Your Name",
-    "model": "LSH Device",
-  },
-
-  // Every listed numeric node's settable boolean state becomes a light.
-  "namedNodeState": {
-    // Hide unnamed node/state entities for these configured devices.
-    "exclusive": true,
-
-    // Default platform for listed nodes.
-    "platform": "light",
-
-    // Keeps historical entity ids stable.
-    "objectId": "lsh_{deviceId}_{nodeId}",
-    "defaultEntityId": "{platform}.{objectId}",
-  },
-
-  // Device-specific friendly names and exceptions.
-  "devices": {
-    "c1": {
-      "nodeNames": {
-        // c1 node 1 state -> light.lsh_c1_1 named "Kitchen ceiling".
-        "1": "Kitchen ceiling",
-
-        // c1 node 2 state -> light.lsh_c1_2 named "Hallway".
-        "2": "Hallway",
-
-        // c1 node 3 is not a light: override only this entity.
-        "3": {
-          "name": "Extractor fan",
-          "platform": "fan",
-          "icon": "mdi:fan",
-        },
-      },
-    },
-  },
-}
-```
-
-Copyable strict JSON:
+Paste this JSON into the discovery node's **Overrides** field.
+For `c1`, it exposes the listed numeric nodes: 1 and 2 are lights, 3 is a fan.
+The templates keep their device and entity IDs stable.
 
 ```json
 {
