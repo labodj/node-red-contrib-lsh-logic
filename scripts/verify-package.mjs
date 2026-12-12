@@ -110,25 +110,17 @@ const main = async () => {
     process.stdout.write(manifest.stdout);
 
     await writeFile(join(consumerDir, "package.json"), JSON.stringify({ private: true }, null, 2));
-    if (coordinatorTarball !== null) {
-      await run(
-        npmBin,
-        [
-          "install",
-          "--package-lock=false",
-          "--ignore-scripts",
-          "--no-audit",
-          "--no-fund",
-          coordinatorTarball,
-        ],
-        {
-          cwd: consumerDir,
-        },
-      );
-    }
+    const tarballs = coordinatorTarball === null ? [tarball] : [tarball, coordinatorTarball];
     await run(
       npmBin,
-      ["install", "--package-lock=false", "--ignore-scripts", "--no-audit", "--no-fund", tarball],
+      [
+        "install",
+        "--package-lock=false",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        ...tarballs,
+      ],
       {
         cwd: consumerDir,
       },

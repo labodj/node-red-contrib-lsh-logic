@@ -78,3 +78,11 @@ The project-level docs are the main place for the full installation picture:
 
 Use those pages for architecture, naming, and operational context. Use this
 package documentation for the Node-RED node itself.
+
+## Development and runtime checks
+
+Use Node.js 26 for full development checks. CI also runs the source tests on
+Node.js 22 (latest patch) and 24. Node.js 18 and 20 are legacy consumer targets.
+CI installs the tested tarball and processes a message on each of them.
+Use `npm test` for the normal suite and `npm run test:handles` to diagnose
+leaked timers and sockets. Release tags run both checks.
