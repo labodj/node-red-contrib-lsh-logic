@@ -1,13 +1,14 @@
-import type { Node, NodeAPI, NodeMessage } from "node-red";
+import type { Node, NodeAPI } from "node-red";
 
-import { createMockNode, createMockRed, getRegisteredHandler } from "./helpers/nodeRedTestUtils";
+import {
+  createMockNode,
+  createMockRed,
+  getRegisteredHandler,
+  sendInput,
+  type InputHandler,
+} from "./helpers/nodeRedTestUtils";
 import type { MockNodeInstance } from "./helpers/nodeRedTestUtils";
 
-type InputHandler = (
-  msg: NodeMessage,
-  send: (msg: NodeMessage | Array<NodeMessage | NodeMessage[] | null>) => void,
-  done: (err?: Error) => void,
-) => void;
 type NodeRedRegister = (RED: NodeAPI) => void;
 type ExternalStateConfig = {
   id: string;
@@ -84,17 +85,6 @@ const useContextMap = (
     values.set(key, value);
   });
   return values;
-};
-
-const sendInput = (node: MockNodeInstance, msg: NodeMessage): jest.Mock => {
-  const handler = getRegisteredHandler<InputHandler>(node, "input");
-  const send = jest.fn();
-  const done = jest.fn();
-
-  handler(msg, send, done);
-
-  expect(done).toHaveBeenCalledWith();
-  return send;
 };
 
 const expectInvalidConfig = (config: ExternalStateConfig, message: string): void => {

@@ -1,3 +1,4 @@
+import type { NodeMessage } from "node-red";
 import type { Node, NodeAPI } from "node-red";
 import type { LshLogicNodeDef } from "../../types";
 
@@ -116,3 +117,20 @@ export async function flushMicrotasks(times = 3): Promise<void> {
     await Promise.resolve();
   }
 }
+
+export type InputHandler = (
+  msg: NodeMessage,
+  send: (msg: NodeMessage | Array<NodeMessage | NodeMessage[] | null>) => void,
+  done: (err?: Error) => void,
+) => void;
+
+export const sendInput = (node: MockNodeInstance, msg: NodeMessage): jest.Mock => {
+  const handler = getRegisteredHandler<InputHandler>(node, "input");
+  const send = jest.fn();
+  const done = jest.fn();
+
+  handler(msg, send, done);
+
+  expect(done).toHaveBeenCalledWith();
+  return send;
+};
