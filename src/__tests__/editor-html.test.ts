@@ -75,6 +75,13 @@ describe("Node-RED editor HTML", () => {
       expected: true,
     },
     {
+      name: "rejects a whitespace-only secondary actor",
+      config: {
+        devices: [{ name: "panel", longClickButtons: [{ id: 1, otherActors: [" "] }] }],
+      },
+      expected: false,
+    },
+    {
       name: "rejects a button id outside uint8",
       config: {
         devices: [{ name: "a", longClickButtons: [{ id: 256, otherActors: ["lamp"] }] }],
