@@ -81,7 +81,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "labo-smart-home-coordinator": "^1.2.6"
+    "labo-smart-home-coordinator": "^1.2.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
