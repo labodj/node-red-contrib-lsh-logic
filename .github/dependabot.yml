@@ -13,6 +13,10 @@ updates:
       interval: monthly
     allow:
       - dependency-type: development
+    # Jest and ESLint still need TS 6. Builds use the typescript7 alias.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       development:
         update-types: ["minor", "patch"]

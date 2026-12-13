@@ -8,10 +8,10 @@
     "sync:version": "node scripts/sync-version.mjs --write",
     "sync:version:check": "node scripts/sync-version.mjs --check",
     "copy-assets": "node scripts/copy-assets.mjs",
-    "dev:build": "npm run sync:version:check && npm run clean && tsc && npm run copy-assets",
-    "build": "npm run sync:version:check && npm run clean && tsc -p tsconfig.prod.json && npm run copy-assets",
+    "dev:build": "npm run sync:version:check && npm run clean && node node_modules/typescript7/bin/tsc && npm run copy-assets",
+    "build": "npm run sync:version:check && npm run clean && node node_modules/typescript7/bin/tsc -p tsconfig.prod.json && npm run copy-assets",
     "validate:package-doc-links": "node scripts/validate-package-doc-links.mjs",
-    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "typecheck": "node node_modules/typescript7/bin/tsc -p tsconfig.typecheck.json",
     "lint": "eslint src --max-warnings=0 --cache --cache-location ./.cache/eslint",
     "lint:fix": "npm run sync:version:check && eslint src --fix --cache --cache-location ./.cache/eslint",
     "lint:md": "node scripts/lint-markdown.mjs",
@@ -23,7 +23,7 @@
     "verify:package": "node scripts/verify-package.mjs",
     "verify:package-contents": "node scripts/verify-package-contents.mjs",
     "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format:check && npm run knip && npm run build && npm run verify:package && npm run test:cov && npm run audit:prod",
-    "watch": "tsc -w",
+    "watch": "node node_modules/typescript7/bin/tsc -w",
     "prepublishOnly": "npm run check",
     "test": "npm run sync:version:check && jest --runInBand",
     "test:network-clicks": "jest --runInBand network-click-scenarios",
@@ -97,7 +97,8 @@
     "prettier": "^3.9.10",
     "ts-jest": "^29.4.15",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.72.1",
+    "typescript7": "npm:typescript@7.0.2"
   },
   "overrides": {
     "jsonata": "^2.2.2"
