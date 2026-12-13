@@ -8,7 +8,7 @@
 
 Use this node to coordinate actions between rooms inside Node-RED. Skip it for local buttons or when the standalone coordinator already manages these devices.
 
-**Try your first flow.** [Install the node](#install). In Node-RED choose Import and select `generated/node-red-flow.json` from your installation. To explore the wiring first, open the [sample flow](./examples/lsh-logic.json). Select your broker in both MQTT nodes and attach a Debug node to Configuration. Review the targets before enabling the tab and deploying. Look for the subscriptions in the Debug sidebar. If none appear, check [the wiring](#basic-wiring) and broker connection.
+**Try your first flow.** [Install the node](#install). In Node-RED choose Import and select `generated/node-red-flow.json` from your installation. To explore the wiring first, open the [sample flow](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-logic.json). Select your broker in both MQTT nodes and attach a Debug node to Configuration. Review the targets before enabling the tab and deploying. Look for the subscriptions in the Debug sidebar. If none appear, check [the wiring](#basic-wiring) and broker connection.
 
 The package also includes two small helper nodes:
 
