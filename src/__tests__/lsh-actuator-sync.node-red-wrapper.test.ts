@@ -1,6 +1,11 @@
 import type { Node, NodeAPI } from "node-red";
 
-import { createMockNode, createMockRed, sendInput } from "./helpers/nodeRedTestUtils";
+import {
+  createMockNode,
+  createMockRed,
+  getRegisteredHandler,
+  sendInput,
+} from "./helpers/nodeRedTestUtils";
 import type { MockNodeInstance } from "./helpers/nodeRedTestUtils";
 
 type NodeRedRegister = (RED: NodeAPI) => void;
@@ -441,6 +446,103 @@ describe("LshActuatorSyncNode wrapper", () => {
       setContextExports(node);
       sendInput(node, { ...target, payload: { ison: false } });
       jest.advanceTimersByTime(500);
+      expect(node.send).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["on-only", "j1", 7, true],
+    ["off-only", "j2", 10, false],
+  ] as const)(
+    "cancels a stale %s command when the target changes direction",
+    (allowedDirection, deviceId, actuatorId, ison) => {
+      jest.useFakeTimers();
+      try {
+        const node = createMockNode();
+        registerSyncNode(node, { ...defaultSyncConfig, allowedDirection });
+        const target = { deviceId, actuatorId };
+        sendInput(node, { ...target, payload: { ison } });
+        const send = sendInput(node, { ...target, payload: { ison: !ison } });
+        setContextExports(node);
+        jest.advanceTimersByTime(5000);
+        expect(send).not.toHaveBeenCalled();
+        expect(node.send).not.toHaveBeenCalled();
+        expect(node.warn).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it("keeps a pending command across ignored, invalid and unrelated inputs", () => {
+    jest.useFakeTimers();
+    try {
+      const node = createMockNode();
+      registerSyncNode(node, { ...defaultSyncConfig, allowedDirection: "on-only" });
+      const target = { deviceId: "j1", actuatorId: 7 };
+      sendInput(node, { ...target, payload: { ison: true } });
+      sendInput(node, { ...target, payload: { ison: false }, retain: true });
+      sendInput(node, { ...target, payload: { ison: "unknown" } });
+      sendInput(node, { ...target, actuatorId: 8, payload: { ison: false } });
+      setContextExports(node);
+      jest.advanceTimersByTime(500);
+      expect(node.send).toHaveBeenCalledTimes(1);
+      expect(node.send).toHaveBeenCalledWith(
+        expect.objectContaining({ topic: "homie/5/j1/7/state/set", payload: true }),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each(["unavailable", "100", NaN, Infinity, -1])(
+    "requires a finite positive state timestamp instead of %s",
+    (lastStateTime) => {
+      const node = createMockNode();
+      registerSyncNode(node, { ...defaultSyncConfig, stateWaitTimeoutMs: 0 });
+      setContextExports(node, {
+        state: { devices: { j1: { ...defaultStateExport.devices.j1, lastStateTime } } },
+      });
+      const send = sendInput(node, { deviceId: "j1", actuatorId: 7, payload: { ison: true } });
+      expect(send).not.toHaveBeenCalled();
+      expect(node.warn).toHaveBeenCalledWith("No authoritative LSH state for j1/7.");
+    },
+  );
+
+  it("reports a failed retry once and accepts a fresh state", () => {
+    jest.useFakeTimers();
+    try {
+      const node = createMockNode();
+      registerSyncNode(node);
+      const input = { deviceId: "j1", actuatorId: 7, payload: { ison: true } };
+      sendInput(node, input);
+      node.__context.global.get.mockImplementation(() => {
+        throw new Error("context offline");
+      });
+      jest.advanceTimersByTime(5000);
+      expect(node.error).toHaveBeenCalledTimes(1);
+      expect(node.error).toHaveBeenCalledWith(expect.stringContaining("context offline"));
+      expect(node.status).toHaveBeenLastCalledWith(expect.objectContaining({ fill: "red" }));
+      expect(node.send).not.toHaveBeenCalled();
+      setContextExports(node);
+      expect(sendInput(node, input)).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("drops pending commands on close", () => {
+    jest.useFakeTimers();
+    try {
+      const node = createMockNode();
+      registerSyncNode(node);
+      sendInput(node, { deviceId: "j1", actuatorId: 7, payload: { ison: true } });
+      const close = getRegisteredHandler<(done: () => void) => void>(node, "close");
+      close(jest.fn());
+      setContextExports(node);
+      jest.advanceTimersByTime(5000);
       expect(node.send).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();

@@ -285,18 +285,19 @@ export class LshActuatorSyncNode {
       desiredState,
       sourceTopic: normalizeMessageString(msg.topic),
     };
+    // Direction limits commands. Every valid state supersedes its own pending retry.
+    const key = this.targetKey(target);
+    clearTimeout(this.pendingSyncs.get(key)?.timer);
+    this.pendingSyncs.delete(key);
     if (!this.isDirectionAllowed(target)) {
       this.setStatus({
         fill: "grey",
         shape: "ring",
-        text: `${this.targetKey(target)} ${formatState(desiredState)} ignored`,
+        text: `${key} ${formatState(desiredState)} ignored`,
       });
       return null;
     }
 
-    const key = this.targetKey(target);
-    clearTimeout(this.pendingSyncs.get(key)?.timer);
-    this.pendingSyncs.delete(key);
     const result = this.tryBuildCommand(target);
     if (result === "missing-config" || result === "unknown-state") {
       return this.deferOrSkip(target, result);
@@ -339,7 +340,9 @@ export class LshActuatorSyncNode {
       return null;
     }
 
-    this.lastCommandTimes.set(targetKey, Date.now());
+    if (this.config.commandCooldownMs > 0) {
+      this.lastCommandTimes.set(targetKey, Date.now());
+    }
     this.setStatus({
       fill: "green",
       shape: "dot",
@@ -408,21 +411,21 @@ export class LshActuatorSyncNode {
       return;
     }
 
-    const result = this.tryBuildCommand(pending);
-    if (result === "missing-config" || result === "unknown-state") {
-      if (Date.now() >= pending.deadline) {
-        this.pendingSyncs.delete(targetKey);
-        this.skip(this.warningForRetryableReason(pending, result), this.statusForReason(result));
-        return;
-      }
-
-      this.queuePendingSync(pending);
-      return;
-    }
-
     this.pendingSyncs.delete(targetKey);
-    if (result !== null) {
-      this.node.send(result);
+    try {
+      const result = this.tryBuildCommand(pending);
+      if (result === "missing-config" || result === "unknown-state") {
+        if (Date.now() >= pending.deadline) {
+          this.skip(this.warningForRetryableReason(pending, result), this.statusForReason(result));
+        } else {
+          this.queuePendingSync(pending);
+        }
+      } else if (result !== null) {
+        this.node.send(result);
+      }
+    } catch (error) {
+      this.node.error(`Error synchronizing LSH actuator ${targetKey}: ${String(error)}`);
+      this.setStatus({ fill: "red", shape: "ring", text: "Sync error" });
     }
   }
 
@@ -438,7 +441,12 @@ export class LshActuatorSyncNode {
       return "unknown";
     }
 
-    if (Number(device.lastStateTime ?? 0) <= 0) {
+    const { lastStateTime } = device;
+    if (
+      typeof lastStateTime !== "number" ||
+      !Number.isFinite(lastStateTime) ||
+      lastStateTime <= 0
+    ) {
       return "unknown";
     }
 

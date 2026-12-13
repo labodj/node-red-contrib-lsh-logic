@@ -428,6 +428,11 @@ For powered smart lights, **OFF only** avoids treating a boot-time ON report as
 an instruction to turn LSH on. The helper can still mirror a deliberate
 downstream OFF back to LSH.
 
+The latest valid state for an actuator cancels its pending command even when
+**Direction** blocks the new command. For example, in **OFF only** mode an ON
+report cancels a pending OFF without sending ON. Ignored retained messages,
+invalid input and updates for other actuators leave that command pending.
+
 When **Require Known LSH State** is enabled and an external state arrives before
 `lsh-logic` has exported an authoritative actuator snapshot, the helper does
 not drop it immediately. It keeps the latest state per `deviceId/actuatorId` and

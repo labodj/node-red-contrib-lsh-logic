@@ -100,6 +100,11 @@ export class LshLogicNode {
     this.wireCoordinatorEvents();
     this.registerNodeEventHandlers();
     this.initPromise = this.initialize();
+    // Node-RED does not await construction. Keep the original rejection for input and flush().
+    void this.initPromise.catch((error: unknown) => {
+      this.node.error(`Critical error during initialization: ${this.toErrorMessage(error)}`);
+      this.node.status({ fill: "red", shape: "ring", text: "Config Error" });
+    });
   }
 
   /**
@@ -118,15 +123,9 @@ export class LshLogicNode {
   }
 
   private async initialize(): Promise<void> {
-    try {
-      this.node.status({ fill: "blue", shape: "dot", text: "Initializing" });
-      await this.coordinator.start();
-      this.node.debug("Node initialized and inline configuration loaded.");
-    } catch (error) {
-      this.node.error(`Critical error during initialization: ${this.toErrorMessage(error)}`);
-      this.node.status({ fill: "red", shape: "ring", text: "Config Error" });
-      throw error;
-    }
+    this.node.status({ fill: "blue", shape: "dot", text: "Initializing" });
+    await this.coordinator.start();
+    this.node.debug("Node initialized and inline configuration loaded.");
   }
 
   private registerNodeEventHandlers(): void {

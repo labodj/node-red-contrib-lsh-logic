@@ -418,21 +418,21 @@ export class LshExternalStateNode {
       return;
     }
 
-    const result = this.tryStoreUpdate(pending);
-    if (result === "missing-config") {
-      if (Date.now() >= pending.deadline) {
-        this.pendingStores.delete(actorName);
-        this.skip(this.missingConfigWarning(), "Missing config");
-        return;
-      }
-
-      this.queuePendingStore(pending);
-      return;
-    }
-
     this.pendingStores.delete(actorName);
-    if (result !== null) {
-      this.node.send(result);
+    try {
+      const result = this.tryStoreUpdate(pending);
+      if (result === "missing-config") {
+        if (Date.now() >= pending.deadline) {
+          this.skip(this.missingConfigWarning(), "Missing config");
+        } else {
+          this.queuePendingStore(pending);
+        }
+      } else if (result !== null) {
+        this.node.send(result);
+      }
+    } catch (error) {
+      this.node.error(`Error storing external actor state for ${actorName}: ${String(error)}`);
+      this.setStatus({ fill: "red", shape: "ring", text: "Store error" });
     }
   }
 

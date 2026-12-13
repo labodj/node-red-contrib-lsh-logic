@@ -508,6 +508,21 @@ describe("LshLogicNode wrapper", () => {
     );
   });
 
+  it("reports failed startup even when no input or flush follows registration", async () => {
+    const register: NodeRedRegister = jest.requireActual("../lsh-logic");
+    const red = createMockRed();
+    const node = createMockNode();
+    register(red);
+    const wrapper = (red.nodes.registerType as jest.Mock).mock.calls[0][1] as NodeRedWrapper;
+    wrapper.call(node as unknown as Node, { ...defaultNodeConfig, systemConfigJson: "{}" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(node.error).toHaveBeenCalledTimes(1);
+    expect(node.error).toHaveBeenCalledWith(
+      expect.stringContaining("Critical error during initialization"),
+    );
+    await new Promise<void>(getRegisteredHandler<CloseHandler>(node, "close"));
+  });
+
   it("registers the Node-RED type and reports synchronous config errors", () => {
     const register: NodeRedRegister = jest.requireActual("../lsh-logic");
     const red = createMockRed();

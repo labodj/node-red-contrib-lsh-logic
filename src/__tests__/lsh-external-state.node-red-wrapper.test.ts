@@ -333,6 +333,29 @@ describe("LshExternalStateNode wrapper", () => {
     }
   });
 
+  it("reports a failed retry once and stores subsequent updates", () => {
+    jest.useFakeTimers();
+    try {
+      const node = createMockNode();
+      const values = useContextMap(node, "global");
+      registerExternalStateNode(node);
+      sendInput(node, { topic: "lamp", payload: true });
+      node.__context.global.get.mockImplementationOnce(() => {
+        throw new Error("context offline");
+      });
+      jest.advanceTimersByTime(5000);
+      expect(node.error).toHaveBeenCalledTimes(1);
+      expect(node.error).toHaveBeenCalledWith(expect.stringContaining("context offline"));
+      expect(node.status).toHaveBeenLastCalledWith(expect.objectContaining({ fill: "red" }));
+      expect(node.send).not.toHaveBeenCalled();
+      values.set("lsh_config", { otherDevicesPrefix: "other_devices" });
+      sendInput(node, { topic: "lamp", payload: false });
+      expect(values.get("other_devices.lamp.state")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("defers startup messages until the exported config prefix is available", () => {
     jest.useFakeTimers();
     try {
