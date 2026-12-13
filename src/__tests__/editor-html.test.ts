@@ -140,10 +140,20 @@ describe("Node-RED editor HTML", () => {
     const externalState = loadEditorDefinition("lsh-external-state.html");
 
     expect(runInContext("typeof validatePositiveNumber", logic.context)).toBe("undefined");
-    expect(logic.source.match(/<details class="lsh-config-section"/gu)).toHaveLength(4);
-    expect(logic.source.match(/<details class="lsh-config-section" open>/gu)).toHaveLength(1);
-    expect(actuatorSync.source.match(/<details class="lsh-sync-section"/gu)).toHaveLength(3);
-    expect(externalState.source.match(/<details class="lsh-external-section"/gu)).toHaveLength(4);
+    for (const [source, basic, advanced] of [
+      [logic.source, "node-input-name", "node-input-topicPreview"],
+      [actuatorSync.source, "Coordinator Context", "node-input-qos"],
+      [externalState.source, "Coordinator Context", "node-input-acceptRetained"],
+    ] as const) {
+      const sections = Array.from(source.matchAll(/<details\b([^>]*)>([\s\S]*?)<\/details>/gu));
+      const isOpen = (field: string) => {
+        const section = sections.find(([, , body]) => body?.includes(field));
+        expect(section).toBeDefined();
+        return /\bopen\b/u.test(section?.[1] ?? "");
+      };
+      expect(isOpen(basic)).toBe(true);
+      expect(isOpen(advanced)).toBe(false);
+    }
     expect(logic.source).toContain("node-text-editor lsh-system-config-editor");
     expect(logic.source).not.toContain("node-input-insertDevice");
     expect(logic.source).not.toContain("node-input-insertLongClick");

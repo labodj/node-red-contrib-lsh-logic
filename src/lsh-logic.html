@@ -293,7 +293,7 @@
         validateKnownKeys(device, DEVICE_CONFIG_KEYS, devicePath, errors);
         validateDeviceName(device.name, `${devicePath}.name`, errors);
         if (typeof device.name === "string") {
-          const normalizedName = device.name.toLocaleLowerCase();
+          const normalizedName = device.name.toLowerCase();
           if (seenDeviceNames.has(normalizedName)) {
             errors.push(`${devicePath}.name duplicates another device name.`);
           }
@@ -809,7 +809,7 @@
       padding-bottom: 8px;
       display: flex;
       align-items: center;
-      color: #333;
+      color: inherit;
       list-style: none;
     }
     .lsh-config-section-title::-webkit-details-marker {
@@ -819,7 +819,7 @@
       content: "\f107";
       font-family: FontAwesome;
       margin-left: auto;
-      color: #999;
+      color: inherit;
     }
     .lsh-config-section:not([open]) .lsh-config-section-title {
       margin-bottom: 0;
@@ -831,11 +831,11 @@
     }
     .lsh-config-section-title i {
       margin-right: 10px;
-      color: #999;
+      color: inherit;
     }
     .lsh-config-subtitle {
       margin: 10px 0 8px;
-      color: #555;
+      color: inherit;
       font-size: 12px;
       font-weight: 600;
       text-transform: uppercase;
@@ -847,7 +847,7 @@
       margin-top: 5px;
       margin-left: 110px;
       max-width: calc(100% - 110px);
-      color: #666;
+      color: inherit;
       font-size: 12px;
       line-height: 1.4;
       white-space: normal;
@@ -896,10 +896,10 @@
       overflow-wrap: anywhere;
     }
     .lsh-validation-ok {
-      color: #267326;
+      color: inherit;
     }
     .lsh-validation-error {
-      color: #b00020;
+      color: var(--red-ui-text-color-error, #b00020);
     }
     .lsh-topic-preview {
       box-sizing: border-box;
@@ -925,6 +925,36 @@
     .lsh-topic-preview td:first-child {
       font-family: var(--red-ui-monospace-font, monospace);
       overflow-wrap: anywhere;
+    }
+    @media (max-width: 800px) {
+      /* Node-RED measures a desktop minimum when the editor opens. */
+      .red-ui-tray-body:has(.lsh-config-section) {
+        min-width: 0 !important;
+      }
+      .lsh-config-section .form-row {
+        white-space: normal;
+      }
+      .lsh-config-section .form-row > label:first-child {
+        display: block;
+        width: auto;
+      }
+      .lsh-config-section .form-row > input:not([type="checkbox"]),
+      .lsh-config-section .form-row > select {
+        width: 100%;
+        max-width: 100%;
+      }
+      .lsh-editor-toolbar {
+        margin-left: 0;
+      }
+      .lsh-config-section {
+        padding: 8px;
+      }
+      .lsh-form-tip,
+      .lsh-validation-message,
+      .lsh-topic-preview {
+        margin-left: 0;
+        max-width: 100%;
+      }
     }
   </style>
 
@@ -1018,7 +1048,7 @@
       >
     </div>
     <div class="form-row">
-      <label>Exact Topics</label>
+      <label>Topic Diagnostics</label>
       <span id="node-input-topicPreviewSummary" class="lsh-form-tip"></span>
       <div class="lsh-topic-preview" id="node-input-topicPreview">
         <table>
@@ -1038,7 +1068,7 @@
 
   <details class="lsh-config-section">
     <summary class="lsh-config-section-title">
-      <i class="fa fa-clock-o"></i> Timing Settings
+      <i class="fa fa-clock-o"></i> Advanced Timing Settings
     </summary>
     <div class="lsh-config-subtitle">Click Protocol</div>
     <div class="form-row">
