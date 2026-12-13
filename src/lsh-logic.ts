@@ -272,7 +272,8 @@ export class LshLogicNode {
     const lshTopics = allTopics.filter((topic) => topic.startsWith(this.config.lshBasePath));
     const homieTopics = allTopics.filter((topic) => topic.startsWith(this.config.homieBasePath));
     const subscriptionSnapshot = allTopics.reduce<CoordinatorSubscriptionMap>((snapshot, topic) => {
-      snapshot[topic] = { ...subscriptions[topic] };
+      const entry = subscriptions[topic];
+      if (entry) snapshot[topic] = { ...entry };
       return snapshot;
     }, {});
     const topicExport: TopicExport = {

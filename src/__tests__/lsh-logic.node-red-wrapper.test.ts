@@ -380,9 +380,10 @@ describe("LshLogicNode wrapper", () => {
         }
       | undefined;
 
-    expect(firstExport).toBeDefined();
-    firstExport!.exposeStateKey = "mutated_state_key";
-    firstExport!.systemConfig.devices[0].name = "mutated-device";
+    const entry = firstExport?.systemConfig.devices[0];
+    if (!firstExport || !entry) throw new Error("Missing exported fixture device");
+    firstExport.exposeStateKey = "mutated_state_key";
+    entry.name = "mutated-device";
 
     const systemConfig = JSON.parse(defaultNodeConfig.systemConfigJson) as SystemConfig;
     instance.getCoordinator().emit("config", systemConfig);
@@ -393,7 +394,7 @@ describe("LshLogicNode wrapper", () => {
     };
 
     expect(lastExport.exposeStateKey).toBe("lsh_state");
-    expect(lastExport.systemConfig.devices[0].name).toBe("source");
+    expect(lastExport.systemConfig.devices[0]?.name).toBe("source");
   });
 
   it("fails fast on invalid inline JSON", () => {
