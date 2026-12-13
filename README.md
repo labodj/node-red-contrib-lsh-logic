@@ -1,20 +1,14 @@
 # Node-RED Contrib LSH Logic
 
 [![npm](https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
-[![Node-RED Library](https://img.shields.io/badge/Node--RED-Library-8f0000.svg)](https://flows.nodered.org/node/node-red-contrib-lsh-logic)
-[![npm downloads](https://img.shields.io/npm/dm/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
 [![CI](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml)
-[![Node.js](https://img.shields.io/node/v/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
 [![Latest Release](https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&sort=semver)](https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest)
-[![License](https://img.shields.io/github/license/labodj/node-red-contrib-lsh-logic.svg)](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/LICENSE)
 
-[![works with MQTT Homie](https://homieiot.github.io/img/works-with-homie.svg "works with MQTT Homie")](https://homieiot.github.io/)
+**[Start with Labo Smart Home](https://github.com/labodj/labo-smart-home#quick-start)** · [Command reference](https://github.com/labodj/labo-smart-home/blob/main/COMMANDS.md)
 
-`node-red-contrib-lsh-logic` is the Node-RED node that runs the LSH
-coordination logic inside a flow. It listens to the public LSH MQTT contract,
-keeps a live registry of configured devices, coordinates distributed long-click
-actions, publishes commands, and emits alerts when a bridge or controller needs
-attention.
+Use this node to coordinate actions between rooms inside Node-RED. Skip it for local buttons or when the standalone coordinator already manages these devices.
+
+**Try your first flow.** [Install the node](#install). In Node-RED choose Import and select `generated/node-red-flow.json` from your installation. To explore the wiring first, open the [sample flow](./examples/lsh-logic.json). Select your broker in both MQTT nodes and attach a Debug node to Configuration. Review the targets before enabling the tab and deploying. Look for the subscriptions in the Debug sidebar. If none appear, check [the wiring](#basic-wiring) and broker connection.
 
 The package also includes two small helper nodes:
 
