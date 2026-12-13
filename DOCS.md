@@ -86,3 +86,7 @@ Node.js 22 (latest patch) and 24. Node.js 18 and 20 are legacy consumer targets.
 CI installs the tested tarball and processes a message on each of them.
 Use `npm test` for the normal suite and `npm run test:handles` to diagnose
 leaked timers and sockets. Release tags run both checks.
+
+If you also have `../labo-smart-home-coordinator` checked out, run
+`npm run build` there before `npm run check` in this repository. The local
+package check installs both tarballs together when the sibling project exists.
