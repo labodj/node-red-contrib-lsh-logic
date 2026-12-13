@@ -51,7 +51,7 @@ jobs:
 
       - name: Process a message on Node 18
         working-directory: ${{ runner.temp }}/tested-package
-        run: |
+        run: &test-consumer |
           consumer=$(mktemp -d)
           npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund ./*.tgz
           cd "$consumer"
@@ -65,11 +65,7 @@ jobs:
 
       - name: Process a message on Node 20
         working-directory: ${{ runner.temp }}/tested-package
-        run: |
-          consumer=$(mktemp -d)
-          npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund ./*.tgz
-          cd "$consumer"
-          node < "$GITHUB_WORKSPACE/.github/scripts/test-consumer.cjs"
+        run: *test-consumer
 
       - name: Save tested release package
         if: startsWith(github.ref, 'refs/tags/v')
