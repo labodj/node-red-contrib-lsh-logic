@@ -1,47 +1,26 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(scriptDir, "..");
-const packageJsonPath = resolve(repoRoot, "package.json");
-const versionModulePath = resolve(repoRoot, "src/version.ts");
-const mode = process.argv.includes("--check") ? "check" : "write";
-
-const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-const packageVersion = packageJson.version;
-
-if (typeof packageVersion !== "string" || packageVersion.trim() === "") {
+const manifest = new URL("../package.json", import.meta.url);
+const target = new URL("../src/version.ts", import.meta.url);
+const { version } = JSON.parse(readFileSync(manifest, "utf8"));
+if (typeof version !== "string" || !version.trim()) {
   throw new Error("package.json must expose a non-empty string version.");
 }
 
-const nextVersionModule = `/**
- * Runtime package version shared by diagnostics and generated package metadata.
- * This file is generated from \`package.json\` by \`npm run sync:version\`.
- */
-export const PACKAGE_VERSION = ${JSON.stringify(packageVersion)};
+const nextVersionModule = `// Generated from package.json by npm run sync:version.
+export const PACKAGE_VERSION = ${JSON.stringify(version)};
 `;
 
-let currentVersionModule = "";
 try {
-  currentVersionModule = readFileSync(versionModulePath, "utf8");
+  if (readFileSync(target, "utf8") === nextVersionModule) process.exit(0);
 } catch (error) {
-  if ((error && typeof error === "object" && "code" in error && error.code === "ENOENT") !== true) {
-    throw error;
-  }
+  if (error?.code !== "ENOENT") throw error;
 }
 
-if (currentVersionModule === nextVersionModule) {
-  process.exit(0);
-}
-
-if (mode === "check") {
+if (process.argv.includes("--check")) {
   console.error(
     "src/version.ts is out of sync with package.json. Run `npm run sync:version` to regenerate it.",
   );
   process.exit(1);
 }
-
-if (currentVersionModule !== nextVersionModule) {
-  writeFileSync(versionModulePath, nextVersionModule, "utf8");
-}
+writeFileSync(target, nextVersionModule, "utf8");
