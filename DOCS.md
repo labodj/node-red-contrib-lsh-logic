@@ -87,6 +87,7 @@ CI installs the tested tarball and processes a message on each of them.
 Use `npm test` for the normal suite and `npm run test:handles` to diagnose
 leaked timers and sockets. Release tags run both checks.
 
-If you also have `../labo-smart-home-coordinator` checked out, run
-`npm run build` there before `npm run check` in this repository. The local
-package check installs both tarballs together when the sibling project exists.
+The standard package check uses the declared npm dependency, so you can run
+both projects' checks independently. To exercise changes across both checkouts,
+run `npm run build` in `../labo-smart-home-coordinator`, then run
+`npm run verify:package -- --with-local-coordinator` here after the build finishes.

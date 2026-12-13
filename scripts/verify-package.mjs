@@ -40,7 +40,8 @@ const readJsonFile = async (path) => JSON.parse(await readFile(path, "utf8"));
 const readOptionalJsonFile = async (path) => {
   try {
     return await readJsonFile(path);
-  } catch {
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
     return null;
   }
 };
@@ -55,18 +56,17 @@ const pack = async (packageRoot, destination) => {
 };
 
 const localCoordinatorPackage = async () => {
-  try {
-    const packageJson = await readJsonFile(join(adjacentCoordinatorRoot, "package.json"));
-    if (packageJson.name !== "labo-smart-home-coordinator") {
-      return null;
-    }
-    return {
-      root: adjacentCoordinatorRoot,
-      version: packageJson.version,
-    };
-  } catch {
-    return null;
+  const args = process.argv.slice(2);
+  if (!args.length) return null;
+  if (args.length !== 1 || args[0] !== "--with-local-coordinator") {
+    throw new Error("Usage: verify-package.mjs [--with-local-coordinator]");
   }
+  const { name, version } = await readJsonFile(join(adjacentCoordinatorRoot, "package.json"));
+  if (name !== "labo-smart-home-coordinator") {
+    throw new Error("Expected a sibling checkout of labo-smart-home-coordinator.");
+  }
+  await access(join(adjacentCoordinatorRoot, "dist", "index.js"));
+  return { root: adjacentCoordinatorRoot, version };
 };
 
 const resolvedCoordinatorPackage = async (consumerDir) => {
