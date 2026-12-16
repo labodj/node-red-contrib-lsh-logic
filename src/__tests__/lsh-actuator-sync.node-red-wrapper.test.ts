@@ -317,71 +317,33 @@ describe("LshActuatorSyncNode wrapper", () => {
     );
   });
 
-  it("can ignore ON states for downstream devices that should only sync OFF", () => {
-    const node = createMockNode();
-    setContextExports(node);
-    registerSyncNode(node, {
-      ...defaultSyncConfig,
-      allowedDirection: "off-only",
-    });
-
-    const send = sendInput(node, {
-      payload: { ison: true },
-      deviceId: "j1",
-      actuatorId: "7",
-    });
-
-    expect(send).not.toHaveBeenCalled();
-    expect(node.status).toHaveBeenLastCalledWith({
-      fill: "grey",
-      shape: "ring",
-      text: "j1/7 on ignored",
-    });
-  });
-
-  it("still allows OFF states when direction is OFF only", () => {
-    const node = createMockNode();
-    setContextExports(node);
-    registerSyncNode(node, {
-      ...defaultSyncConfig,
-      allowedDirection: "off-only",
-    });
-
-    const send = sendInput(node, {
-      payload: { ison: false },
-      deviceId: "j2",
-      actuatorId: "10",
-    });
-
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        topic: "homie/5/j2/10/state/set",
-        payload: false,
-      }),
-    );
-  });
-
-  it("can ignore OFF states for flows that should only sync ON", () => {
-    const node = createMockNode();
-    setContextExports(node);
-    registerSyncNode(node, {
-      ...defaultSyncConfig,
-      allowedDirection: "on-only",
-    });
-
-    const send = sendInput(node, {
-      payload: { ison: false },
-      deviceId: "j2",
-      actuatorId: "10",
-    });
-
-    expect(send).not.toHaveBeenCalled();
-    expect(node.status).toHaveBeenLastCalledWith({
-      fill: "grey",
-      shape: "ring",
-      text: "j2/10 off ignored",
-    });
-  });
+  it.each([
+    { direction: "off-only", ison: true, deviceId: "j1", actuatorId: "7", allowed: false },
+    { direction: "off-only", ison: false, deviceId: "j2", actuatorId: "10", allowed: true },
+    { direction: "on-only", ison: false, deviceId: "j2", actuatorId: "10", allowed: false },
+    { direction: "on-only", ison: true, deviceId: "j1", actuatorId: "7", allowed: true },
+  ] as const)(
+    "applies $direction to ison=$ison",
+    ({ direction, ison, deviceId, actuatorId, allowed }) => {
+      const node = createMockNode();
+      setContextExports(node);
+      registerSyncNode(node, { ...defaultSyncConfig, allowedDirection: direction });
+      const send = sendInput(node, { payload: { ison }, deviceId, actuatorId });
+      const path = `${deviceId}/${actuatorId}`;
+      if (allowed) {
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({ topic: `homie/5/${path}/state/set`, payload: ison }),
+        );
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        expect(node.status).toHaveBeenLastCalledWith({
+          fill: "grey",
+          shape: "ring",
+          text: `${path} ${ison ? "on" : "off"} ignored`,
+        });
+      }
+    },
+  );
 
   it("skips malformed input messages without throwing", () => {
     const node = createMockNode();
@@ -637,28 +599,50 @@ describe("LshActuatorSyncNode wrapper", () => {
     });
   });
 
-  it("reports missing context exports without sending a command", () => {
+  it.each([
+    ["a/b", "7"],
+    ["Upper", "7"],
+    ["a", "0"],
+    ["a", "007"],
+    ["a", "256"],
+    ["a", "1/set"],
+  ])("rejects malformed targets %s/%s even without a state lookup", (deviceId, actuatorId) => {
     const node = createMockNode();
-    setContextExports(node, { config: null });
-    registerSyncNode(node, {
-      ...defaultSyncConfig,
-      stateWaitTimeoutMs: 0,
-    });
-
-    const send = sendInput(node, {
-      payload: { ison: true },
-      deviceId: "j1",
-      actuatorId: "7",
-    });
-
-    expect(send).not.toHaveBeenCalled();
-    expect(node.warn).toHaveBeenCalledWith("Effective LSH config export is missing or invalid.");
-    expect(node.status).toHaveBeenLastCalledWith({
-      fill: "yellow",
-      shape: "ring",
-      text: "Missing config",
-    });
+    setContextExports(node);
+    registerSyncNode(node, { ...defaultSyncConfig, requireKnownState: false });
+    expect(
+      sendInput(node, { payload: { ison: true }, deviceId, actuatorId }),
+    ).not.toHaveBeenCalled();
+    expect(node.status).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: "Invalid target" }),
+    );
   });
+
+  it.each([null, { homieBasePath: "homie/4/" }])(
+    "reports missing or incompatible context exports (%j) without sending a command",
+    (config) => {
+      const node = createMockNode();
+      setContextExports(node, { config });
+      registerSyncNode(node, {
+        ...defaultSyncConfig,
+        stateWaitTimeoutMs: 0,
+      });
+
+      const send = sendInput(node, {
+        payload: { ison: true },
+        deviceId: "j1",
+        actuatorId: "7",
+      });
+
+      expect(send).not.toHaveBeenCalled();
+      expect(node.warn).toHaveBeenCalledWith("Effective LSH config export is missing or invalid.");
+      expect(node.status).toHaveBeenLastCalledWith({
+        fill: "yellow",
+        shape: "ring",
+        text: "Missing config",
+      });
+    },
+  );
 
   it("reports synchronous configuration errors during Node-RED registration", () => {
     expectInvalidConfig(

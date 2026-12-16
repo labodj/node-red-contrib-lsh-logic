@@ -71,6 +71,7 @@ export class LshLogicNode {
   private readonly initPromise: Promise<void>;
   private isClosing = false;
   private lastSubscriptionSignature: string | null = null;
+  private lastStatusText?: string;
   private coordinatorStatus: CoordinatorStatus = "stopped";
   private registrySnapshot: DeviceRegistrySnapshot = {};
   private configuredDeviceCount = 0;
@@ -289,10 +290,12 @@ export class LshLogicNode {
 
   private refreshNodeStatus(): void {
     const status = STATUS_BY_COORDINATOR_STATUS[this.coordinatorStatus];
-    this.node.status({
-      ...status,
-      text: this.formatCompactStatusText(status.text),
-    });
+    // Each base label uniquely identifies its color and shape. Keep state events
+    // and timestamps flowing even when the editor badge is unchanged.
+    const text = this.formatCompactStatusText(status.text);
+    if (text === this.lastStatusText) return;
+    this.lastStatusText = text;
+    this.node.status({ ...status, text });
   }
 
   private formatCompactStatusText(baseText: string): string {

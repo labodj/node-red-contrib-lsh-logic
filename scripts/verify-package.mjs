@@ -1,29 +1,10 @@
 #!/usr/bin/env node
-import { execFile } from "node:child_process";
 import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { basename, join, resolve } from "node:path";
+import { install, pack, repoRoot as root, run } from "./package-tools.mjs";
 
-const execFileAsync = promisify(execFile);
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const adjacentCoordinatorRoot = resolve(root, "..", "labo-smart-home-coordinator");
-const npmBin = process.platform === "win32" ? "npm.cmd" : "npm";
-
-const run = async (command, args, options = {}) => {
-  try {
-    return await execFileAsync(command, args, {
-      cwd: root,
-      maxBuffer: 1024 * 1024 * 16,
-      ...options,
-    });
-  } catch (error) {
-    const stderr = error.stderr ? `\n${error.stderr}` : "";
-    const stdout = error.stdout ? `\n${error.stdout}` : "";
-    throw new Error(`${command} ${args.join(" ")} failed.${stdout}${stderr}`, { cause: error });
-  }
-};
 
 const ensureBuildExists = async () => {
   await access(join(root, "dist", "lsh-logic.js"));
@@ -44,15 +25,6 @@ const readOptionalJsonFile = async (path) => {
     if (error?.code !== "ENOENT") throw error;
     return null;
   }
-};
-
-const pack = async (packageRoot, destination) => {
-  const { stdout } = await run(npmBin, ["pack", "--json", "--pack-destination", destination], {
-    cwd: packageRoot,
-  });
-  const packResult = JSON.parse(stdout);
-  const [entry] = Array.isArray(packResult) ? packResult : Object.values(packResult);
-  return join(destination, entry.filename);
 };
 
 const localCoordinatorPackage = async () => {
@@ -111,20 +83,7 @@ const main = async () => {
 
     await writeFile(join(consumerDir, "package.json"), JSON.stringify({ private: true }, null, 2));
     const tarballs = coordinatorTarball === null ? [tarball] : [tarball, coordinatorTarball];
-    await run(
-      npmBin,
-      [
-        "install",
-        "--package-lock=false",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        ...tarballs,
-      ],
-      {
-        cwd: consumerDir,
-      },
-    );
+    await install(consumerDir, ...tarballs);
 
     await access(
       join(consumerDir, "node_modules", "node-red-contrib-lsh-logic", "dist", "lsh-logic.html"),

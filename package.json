@@ -1,19 +1,17 @@
 {
   "name": "node-red-contrib-lsh-logic",
-  "version": "3.1.20",
+  "version": "4.0.0",
   "description": "A Node-RED node for coordinating devices that implement the public LSH MQTT/protocol contract.",
   "main": "dist/lsh-logic.js",
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "sync:version": "node scripts/sync-version.mjs --write",
-    "sync:version:check": "node scripts/sync-version.mjs --check",
     "copy-assets": "node scripts/copy-assets.mjs",
-    "dev:build": "npm run sync:version:check && npm run clean && node node_modules/typescript7/bin/tsc && npm run copy-assets",
-    "build": "npm run sync:version:check && npm run clean && node node_modules/typescript7/bin/tsc -p tsconfig.prod.json && npm run copy-assets",
+    "dev:build": "npm run clean && node node_modules/typescript7/bin/tsc && npm run copy-assets",
+    "build": "npm run clean && node node_modules/typescript7/bin/tsc -p tsconfig.prod.json && npm run copy-assets",
     "validate:package-doc-links": "node scripts/validate-package-doc-links.mjs",
     "typecheck": "node node_modules/typescript7/bin/tsc -p tsconfig.typecheck.json",
     "lint": "eslint src --max-warnings=0 --cache --cache-location ./.cache/eslint",
-    "lint:fix": "npm run sync:version:check && eslint src --fix --cache --cache-location ./.cache/eslint",
+    "lint:fix": "eslint src --fix --cache --cache-location ./.cache/eslint",
     "lint:md": "node scripts/lint-markdown.mjs",
     "format": "prettier --write \"src/**/*.{ts,html,json}\" \"scripts/**/*.mjs\" \"examples/**/*.json\" \"docs/**/*.md\" README.md DOCS.md LIFECYCLE.md CITATION.cff package.json jest.config.js eslint.config.mjs knip.json tsconfig*.json .prettierrc.json \".github/**/*.{yml,yaml}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,json}\" \"scripts/**/*.mjs\" \"examples/**/*.json\" \"docs/**/*.md\" README.md DOCS.md LIFECYCLE.md CITATION.cff package.json jest.config.js eslint.config.mjs knip.json tsconfig*.json .prettierrc.json \".github/**/*.{yml,yaml}\"",
@@ -22,10 +20,11 @@
     "audit:prod": "npm audit --omit=dev",
     "verify:package": "node scripts/verify-package.mjs",
     "verify:package-contents": "node scripts/verify-package-contents.mjs",
+    "check:docs": "npm run lint:md && npm run format:check && npm run build && npm run verify:package-contents -- --with-doc-links",
     "check": "npm run typecheck && npm run lint && npm run lint:md && npm run format:check && npm run knip && npm run build && npm run verify:package && npm run test:cov && npm run audit:prod",
     "watch": "node node_modules/typescript7/bin/tsc -w",
     "prepublishOnly": "npm run check",
-    "test": "npm run sync:version:check && jest --runInBand",
+    "test": "jest --runInBand",
     "test:network-clicks": "jest --runInBand network-click-scenarios",
     "test:handles": "jest --runInBand --no-cache --detectOpenHandles",
     "test:cov": "jest --coverage --runInBand",
@@ -81,7 +80,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "labo-smart-home-coordinator": "^1.2.8"
+    "labo-smart-home-coordinator": "^2.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -94,10 +93,10 @@
     "globals": "^17.14.0",
     "jest": "^30.5.2",
     "knip": "^6.44.1",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.3",
     "ts-jest": "^29.4.15",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.1",
+    "typescript-eslint": "^8.76.0",
     "typescript7": "npm:typescript@7.0.2"
   },
   "overrides": {

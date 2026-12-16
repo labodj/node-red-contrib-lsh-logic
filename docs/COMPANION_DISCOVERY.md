@@ -40,7 +40,6 @@ For LSH devices publishing Homie v5 under `homie/5/<device>/...`:
 | Home Assistant prefix  | `homeassistant`      |
 | ID prefix              | `lsh`                |
 | Homie v5               | `homie`              |
-| Homie v3/v4            | `homie`              |
 | Versions               | v5 only              |
 | Emit subscriptions     | enabled              |
 | State sensor           | enabled              |

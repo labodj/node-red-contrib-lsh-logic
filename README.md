@@ -1,4 +1,9 @@
-# Node-RED Contrib LSH Logic
+# Labo Smart Home · LSH Logic for Node-RED
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp">
+  <img align="right" width="100" height="100" alt="" src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp">
+</picture>
 
 [![npm](https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
 [![CI](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml)
@@ -21,7 +26,7 @@ The original LSH installation uses Controllino controllers and ESP32 bridges,
 but the useful boundary is the protocol: if a device stack publishes the same
 LSH and Homie topics, this node can orchestrate it from Node-RED.
 
-![LSH Logic Node](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-node.png)
+![LSH Logic Node](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-node.webp)
 
 ## When to Use It
 
@@ -77,7 +82,7 @@ For a manually configured installation, wire the nodes as follows:
 5. Wire output 4 back to the same `mqtt in` node for dynamic subscriptions.
 6. Use output 5 while developing or diagnosing a flow.
 
-![LSH Logic Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/logic-flow.png)
+![LSH Logic Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/logic-flow.webp)
 
 Dynamic subscriptions are the recommended setup. Leave the `mqtt in` topic empty
 and let `lsh-logic` keep the topic list aligned with the devices in the inline
@@ -102,7 +107,11 @@ Most installations touch two places:
 
 The editor validates that JSON against the LSH System Config shape, offers
 LSH-specific JSON completions/snippets, previews the exact MQTT topic set, and
-can import the generated `lsh-stack-config/v1` export from `lsh-core`.
+imports a launcher `lsh-stack-config/v2` file. Review the proposed
+settings, choose **Apply import**, then **Done** to keep them. A timeout of
+`250ms` appears as `0.25` seconds. If two enabled exports would write the
+same key in the same scope, the editor explains the conflict before applying
+any changes.
 
 Multiple `lsh-logic` nodes can run in the same Node-RED runtime when each one
 owns a distinct LSH stack, MQTT topic space, or isolated test flow. Keep their
@@ -157,6 +166,8 @@ Assistant service, or local script should receive it.
 
 ## External State Helper
 
+![LSH External State node](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-external-state-node.webp)
+
 Use `lsh-external-state` when a non-LSH actor appears in `otherActors` and the
 coordinator must know its current boolean state before choosing a smart-toggle
 direction. The helper accepts MQTT or flow messages from ESPHome, Zigbee2MQTT,
@@ -180,9 +191,11 @@ flows intentionally use different context stores or prefixes.
 For a manual installation, import
 [examples/lsh-external-state.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-external-state.json)
 
-![External State Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/external-state-flow.png)
+![External State Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/external-state-flow.webp)
 
 ## Actuator Sync Helper
+
+![LSH Actuator Sync node](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-actuator-sync-node.webp)
 
 Use `lsh-actuator-sync` when a smart device is powered through an LSH actuator
 but can also be controlled from another app or system. The helper consumes those
@@ -203,7 +216,7 @@ same retained-message, direction, cooldown and state-parsing rules.
 For a manual installation, import
 [examples/lsh-actuator-sync.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-actuator-sync.json)
 
-![Actuator Sync Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/actuator-sync-flow.png)
+![Actuator Sync Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/actuator-sync-flow.webp)
 
 ## Runtime Behavior
 

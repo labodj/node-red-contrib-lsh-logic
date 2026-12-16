@@ -54,6 +54,21 @@ const createInstance = (node: MockNodeInstance, config = defaultNodeConfig): Lsh
 };
 
 describe("LshLogicNode wrapper", () => {
+  it("leaves all context untouched on a conflicting manual configuration", () => {
+    const node = createMockNode();
+    expect(() =>
+      createInstance(node, {
+        ...defaultNodeConfig,
+        exposeStateContext: "flow",
+        exposeStateKey: "lsh_topics ",
+        exportTopics: "flow",
+      }),
+    ).toThrow(/exposeStateKey.*exportTopicsKey.*flow\.lsh_topics/u);
+    expect(node.__context.flow.set).not.toHaveBeenCalled();
+    expect(node.__context.global.set).not.toHaveBeenCalled();
+    expect(node.send).not.toHaveBeenCalled();
+  });
+
   afterEach(async () => {
     await Promise.allSettled(
       activeInstances.splice(0).map(async (instance) => {
@@ -312,6 +327,29 @@ describe("LshLogicNode wrapper", () => {
       fill: "green",
       shape: "dot",
       text: "Ready d:2 b:2/2 c:1/2",
+    });
+  });
+
+  it("updates timestamps without sending the same badge 100 times", async () => {
+    const node = createMockNode();
+    const instance = createInstance(node, {
+      ...defaultNodeConfig,
+      exposeStateContext: "global",
+      subscriptionQos: { state: 0 },
+    });
+    await instance.flush();
+    const coordinator = instance.getCoordinator();
+    expect(coordinator.getSubscriptions()["LSH/source/state"]).toEqual({ qos: 0 });
+    node.status.mockClear();
+    node.__context.global.set.mockClear();
+    for (let lastUpdated = 1; lastUpdated <= 100; lastUpdated++) {
+      coordinator.emit("state", { devices: {}, lastUpdated });
+    }
+    expect(node.status.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(node.__context.global.set).toHaveBeenCalledTimes(100);
+    expect(node.__context.global.set).toHaveBeenLastCalledWith("lsh_state", {
+      devices: {},
+      lastUpdated: 100,
     });
   });
 

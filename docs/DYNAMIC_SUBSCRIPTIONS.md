@@ -54,8 +54,9 @@ LSH runtime topics are subscribed with QoS 2. Homie lifecycle topics are
 subscribed with QoS 1.
 
 The node editor shows this exact topic set before deploy. If you import a
-generated `lsh-stack-config/v1` file from `lsh-core`, the preview uses the QoS
-values from that stack export instead of the built-in defaults.
+generated `lsh-stack-config/v2` file, the preview and deployed node both
+read `coordinator.options.subscriptionQos` and derive the topics from the
+device names and paths.
 
 ## What Output 4 Emits
 

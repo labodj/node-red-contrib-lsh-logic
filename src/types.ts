@@ -7,6 +7,7 @@
  * contracts owned by the standalone package.
  */
 
+import type { CoordinatorSubscriptionQosPolicy } from "labo-smart-home-coordinator";
 import type { NodeDef } from "node-red";
 
 /**
@@ -21,6 +22,8 @@ export interface LshLogicNodeDef extends NodeDef {
   serviceTopic: string;
   /** LSH payload protocol used on device command/state/event topics. */
   protocol: "json" | "msgpack";
+  /** Optional per-channel policy imported with the deployment. */
+  subscriptionQos?: Partial<CoordinatorSubscriptionQosPolicy>;
   /** Prefix used when reading external actor states from Node-RED context. */
   otherDevicesPrefix: string;
   /** Inline coordinator system config JSON edited in the Node-RED dialog. */

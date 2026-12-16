@@ -15,7 +15,7 @@ mean**.
 
 | Field                       | Meaning                                                                              |
 | --------------------------- | ------------------------------------------------------------------------------------ |
-| `homieBasePath`             | Homie lifecycle base path, for example `homie/5/`.                                   |
+| `homieBasePath`             | A Homie 5 domain followed by `/5/`, for example `homie/5/`.                          |
 | `lshBasePath`               | LSH device topic base path, for example `LSH/`.                                      |
 | `serviceTopic`              | Bridge-scoped service topic for broadcast `PING` and startup `BOOT` replay requests. |
 | `protocol`                  | LSH payload encoding: `json` or `msgpack`.                                           |
@@ -52,8 +52,11 @@ For a typical LSH v5 setup:
 | Export Effective Config   | `none`, unless helper nodes need exported settings |
 | Read External Actor State | `flow` for same-flow state, `global` across flows  |
 
-The default timing values are intentionally conservative. Tune them only when
-you understand your bridge latency, controller timeout, and broker behavior.
+Use seconds in the dialog. The import preview converts a duration such as
+`250ms` to `0.25`. Cleanup, watchdog, ping and initial replay must each fit a
+[Node.js timer](https://nodejs.org/api/timers.html#setintervalcallback-delay-args)
+of 1 to 2,147,483,647 ms. Startup also combines the initial replay and ping
+timeouts with the 500 ms BOOT delay.
 
 ## System Config JSON
 
@@ -69,9 +72,12 @@ inside the Node-RED user directory.
 The editor uses the LSH System Config schema to validate the JSON, rejects
 unknown properties, checks that LSH actor targets reference configured devices,
 and previews the exact MQTT subscriptions generated from the current paths and
-device list. It can also import the `lsh-stack-config/v1` JSON emitted by
-`lsh-core`; that fills the MQTT paths, payload protocol, System Config JSON and
-preview QoS values from the generated stack export.
+device list. Choose **Import Stack Config** and select the launcher's
+`generated/lsh-stack-config.json` (`lsh-stack-config/v2`). Review the controller list,
+MQTT paths, codec, context stores and keys, prefix, timing in seconds, and QoS.
+A click timeout of `250ms` appears as `0.25`. Choose **Apply import** or **Discard**.
+Invalid files leave the current form unchanged. **Done** saves the form, including
+the subscription policy. The broker and credentials stay in the MQTT nodes.
 
 ## Minimal Example
 
@@ -241,6 +247,12 @@ The editor uses three context choices for optional exports:
   need cross-flow access, or when shared helper flows must read the same
   coordinator exports. With `global`, choose explicit keys and prefixes because
   every flow can see the same namespace.
+
+Internal state, effective config and topics need distinct keys when they
+share a scope. The editor checks manual changes and file imports. The runtime
+checks flows deployed outside the editor too. For example, `flow.lights`
+and `global.lights` can coexist. Two active exports to `flow.lights` would
+overwrite each other. Disabled exports reserve no keys.
 
 For `lsh-actuator-sync`, enable both **Export Internal State** and **Export
 Effective Config** on the owning `lsh-logic` node, then point the helper at the

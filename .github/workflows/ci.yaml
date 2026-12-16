@@ -3,12 +3,11 @@ name: CI & Release
 on:
   push:
     branches: [main, master]
-    tags:
-      - "v*"
+    tags: ["v*"]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
-# Prevent multiple concurrent runs on the same branch/tag
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
@@ -18,38 +17,76 @@ permissions:
 
 jobs:
   quality:
-    name: Quality (Node 26)
+    name: ${{ matrix.node == 26 && 'Quality (Node 26)' || format('Compatibility (Node {0}.x)', matrix.node) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [26, 22, 24]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
-      - name: Use Node.js 26
+      - name: Identify documentation changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Tags, mixed changes, missing commits and empty diffs run every check.
+          range=
+          if [[ $GITHUB_EVENT_NAME == pull_request && -n "$PR_HEAD" ]]; then
+            range="$BASE...$PR_HEAD"
+          elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/* ]]; then
+            range="$BASE..$GITHUB_SHA"
+          fi
+          if [[ -n "$BASE" && -n "$range" ]] &&
+             git diff --no-renames --quiet "$range" -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)images/**/*.webp' &&
+             changed=$(git diff --no-renames --name-only "$range" -- .) && [[ -n "$changed" ]]; then
+            echo "docs-only=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Use Node.js ${{ matrix.node }}
+        if: &run-node matrix.node == 26 || steps.changes.outputs.docs-only != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: "26"
-          cache: "npm"
+          node-version: ${{ matrix.node }}
+          cache: npm
 
       - name: Install dependencies
+        if: *run-node
         run: npm ci
 
+      - name: Test installed docs
+        if: matrix.node == 26 && steps.changes.outputs.docs-only == 'true'
+        run: npm run check:docs
+
       - name: Run full quality gate
+        if: matrix.node == 26 && steps.changes.outputs.docs-only != 'true'
         env:
           LSH_PACKAGE_OUTPUT: ${{ runner.temp }}/tested-package
         run: npm run check
 
+      - name: Run compatibility tests
+        if: matrix.node != 26 && steps.changes.outputs.docs-only != 'true'
+        run: npm test
+
       - name: Diagnose open handles before release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: matrix.node == 26 && startsWith(github.ref, 'refs/tags/v')
         run: npm run test:handles
 
       - name: Set up Node 18 for the installed package
+        if: &test-package matrix.node == 26 && steps.changes.outputs.docs-only != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "18"
           package-manager-cache: false
 
       - name: Process a message on Node 18
+        if: *test-package
         working-directory: ${{ runner.temp }}/tested-package
         run: &test-consumer |
           consumer=$(mktemp -d)
@@ -58,51 +95,29 @@ jobs:
           node < "$GITHUB_WORKSPACE/.github/scripts/test-consumer.cjs"
 
       - name: Set up Node 20 for the installed package
+        if: *test-package
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "20"
           package-manager-cache: false
 
       - name: Process a message on Node 20
+        if: *test-package
         working-directory: ${{ runner.temp }}/tested-package
         run: *test-consumer
 
       - name: Save tested release package
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: matrix.node == 26 && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: npm-package
           path: ${{ runner.temp }}/tested-package/*.tgz
           if-no-files-found: error
 
-  compatibility:
-    name: Compatibility (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [22.x, 24.x]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm test
-
   publish:
     name: Publish to npm & GitHub
-    needs: [quality, compatibility]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: quality
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

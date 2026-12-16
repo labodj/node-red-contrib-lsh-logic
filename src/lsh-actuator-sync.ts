@@ -163,7 +163,11 @@ const asStateExport = (value: unknown): StateExportLike | undefined => {
  * Narrows the exported effective config to a valid Homie base path.
  */
 const asConfigExport = (value: unknown): ConfigExportLike | undefined => {
-  if (!isObjectRecord(value) || typeof value.homieBasePath !== "string") {
+  if (
+    !isObjectRecord(value) ||
+    typeof value.homieBasePath !== "string" ||
+    !/^[a-z0-9-]+\/5\/$/.test(value.homieBasePath)
+  ) {
     return undefined;
   }
   return { homieBasePath: value.homieBasePath };
@@ -276,6 +280,18 @@ export class LshActuatorSyncNode {
       return this.skip(
         "Message must include target LSH deviceId and actuatorId.",
         "Missing target",
+      );
+    }
+
+    // Even when state lookup is disabled the command must address one real actuator.
+    if (
+      !/^[a-z0-9-]+$/.test(deviceId) ||
+      !/^[1-9][0-9]{0,2}$/.test(actuatorId) ||
+      Number(actuatorId) > 255
+    ) {
+      return this.skip(
+        "Use a Homie 5 device ID and an LSH actuator ID from 1 to 255.",
+        "Invalid target",
       );
     }
 

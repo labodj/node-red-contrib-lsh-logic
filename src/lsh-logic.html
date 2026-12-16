@@ -1,34 +1,79 @@
 <!-- Node-RED Registration Script -->
 <script type="text/javascript">
   (function () {
+    // Node.js resets out-of-range timer delays to 1 ms.
+    const MAX_TIMER_MS = 2_147_483_647;
+    const STARTUP_BOOT_DELAY_MS = 500;
     const validatePositiveNumber = (value) => {
       const numericValue = Number(value);
-      return Number.isFinite(numericValue) && numericValue > 0;
+      return Number.isFinite(numericValue * 1000) && numericValue > 0;
     };
+    const validateTimer = (value) => {
+      const ms = Number(value) * 1000;
+      return ms >= 1 && ms <= MAX_TIMER_MS;
+    };
+
+    const fitsStartup = (replay, ping) =>
+      STARTUP_BOOT_DELAY_MS + replay * 1000 + ping * 1000 <= MAX_TIMER_MS;
+
+    // Node-RED passes the saved node to validators, even while a related field
+    // is being edited. Only the open dialog may supply unsaved values.
+    const readField = (node, field) => node._lshCurrent?.(field) ?? node[field];
+    const startupError =
+      "Shorten the Initial Replay Window or Ping Timeout. Together they exceed the startup timer.";
+    const startupTimer = (other) =>
+      function (value) {
+        const delay = readField(this, other);
+        return validateTimer(value) && (delay === undefined || fitsStartup(value, delay));
+      };
 
     const validateRequiredTrimmed = (value) => String(value || "").trim().length > 0;
 
-    const validateTopicBase = (value) => {
-      const normalized = String(value || "").trim();
-      if (normalized.length === 0 || !normalized.endsWith("/")) {
-        return false;
-      }
-
-      const topicBody = normalized.slice(0, -1);
-      if (topicBody.length === 0 || /[+#]/.test(normalized)) {
-        return false;
-      }
-
-      return topicBody.split("/").every((segment) => segment.length > 0);
+    const utf8 = new TextEncoder();
+    const fitsTopic = (value) => utf8.encode(value).length <= 65_535;
+    const validPath = (value, trailingSlash) => {
+      if (typeof value !== "string") return false;
+      const path = value.trim();
+      if (path.endsWith("/") !== trailingSlash || /[+#\x00-\x1f]/.test(path)) return false;
+      const body = trailingSlash ? path.slice(0, -1) : path;
+      return body.split("/").every(Boolean) && fitsTopic(path);
     };
+    const validateTopicBase = (value) => validPath(value, true);
+    const validateHomieBase = (value) =>
+      validateTopicBase(value) && /^[a-z0-9-]+\/5\/$/.test(value.trim());
+    const deviceId = /^[a-z0-9-]+$/;
+    const validateConcreteTopic = (value) => validPath(value, false);
 
-    const validateConcreteTopic = (value) => {
-      const normalized = String(value || "").trim();
-      if (normalized.length === 0 || normalized.endsWith("/") || /[+#]/.test(normalized)) {
-        return false;
+    // Keep imported QoS and the topic preview on the same set of subscriptions.
+    const channels = {
+      conf: "configuration",
+      state: "state",
+      events: "controller events",
+      bridge: "bridge diagnostics",
+      homieState: "Homie lifecycle",
+    };
+    const topicRows = (system, paths) =>
+      system.devices.flatMap(({ name }) =>
+        Object.entries(channels).map(([key, purpose]) => {
+          const homie = key === "homieState";
+          const field = homie ? "homieBasePath" : "lshBasePath";
+          const topic = paths[field].trim() + name + "/" + (homie ? "$state" : key);
+          return { key, device: name, purpose, field, topic, defaultQos: homie ? 1 : 2 };
+        }),
+      );
+
+    const topicProblem = (system, paths, rows = topicRows(system, paths)) => {
+      const oversized = rows.find(({ topic }) => !fitsTopic(topic));
+      if (oversized)
+        return `Shorten ${oversized.field}. A device topic exceeds 65,535 UTF-8 bytes.`;
+      const service = paths.serviceTopic.trim();
+      if (
+        rows.some(({ topic }) => topic === service) ||
+        system.devices.some(({ name }) => paths.lshBasePath.trim() + name + "/IN" === service)
+      ) {
+        return "Choose a separate Service Topic. The current one belongs to a device.";
       }
-
-      return normalized.split("/").every((segment) => segment.length > 0);
+      return "";
     };
 
     const LSH_SYSTEM_CONFIG_SCHEMA = Object.freeze({
@@ -44,7 +89,7 @@
             required: ["name"],
             additionalProperties: false,
             properties: {
-              name: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+              name: { type: "string", pattern: deviceId.source },
               longClickButtons: { $ref: "#/$defs/buttonActions" },
               superLongClickButtons: { $ref: "#/$defs/buttonActions" },
             },
@@ -67,7 +112,7 @@
                   required: ["name", "allActuators"],
                   additionalProperties: false,
                   properties: {
-                    name: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+                    name: { type: "string", pattern: deviceId.source },
                     allActuators: { type: "boolean" },
                     actuators: {
                       type: "array",
@@ -148,8 +193,8 @@
     };
 
     const validateDeviceName = (value, path, errors) => {
-      if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
-        errors.push(`${path} must be a non-empty device id using letters, digits, '_' or '-'.`);
+      if (typeof value !== "string" || !deviceId.test(value)) {
+        errors.push(`${path} must be a Homie 5 ID using lowercase letters, digits and hyphens.`);
       }
     };
 
@@ -281,7 +326,6 @@
         return errors;
       }
 
-      const seenDeviceNames = new Set();
       const deviceNames = new Set();
       parsed.devices.forEach((device, index) => {
         const devicePath = `$.devices[${index}]`;
@@ -293,11 +337,9 @@
         validateKnownKeys(device, DEVICE_CONFIG_KEYS, devicePath, errors);
         validateDeviceName(device.name, `${devicePath}.name`, errors);
         if (typeof device.name === "string") {
-          const normalizedName = device.name.toLowerCase();
-          if (seenDeviceNames.has(normalizedName)) {
+          if (deviceNames.has(device.name)) {
             errors.push(`${devicePath}.name duplicates another device name.`);
           }
-          seenDeviceNames.add(normalizedName);
           deviceNames.add(device.name);
         }
       });
@@ -323,28 +365,154 @@
       return errors;
     };
 
-    function validateContextBackedKey(value, contextFieldName) {
-      const contextValue = this[contextFieldName];
-      if (contextValue === "none") {
-        return true;
+    const formatJson = (value) => JSON.stringify(value, null, 2);
+    const contextExports = [
+      ["exposeStateContext", "exposeStateKey", "State Key"],
+      ["exportTopics", "exportTopicsKey", "Topic Key"],
+      ["exposeConfigContext", "exposeConfigKey", "Config Key"],
+    ];
+
+    const contextConflict = (read, onlyKey) => {
+      const destinations = new Map();
+      for (const [field, key, label] of contextExports) {
+        const scope = read(field);
+        const name = String(read(key) ?? "").trim();
+        if (!scope || scope === "none" || !name) continue;
+        const destination = scope + "." + name;
+        const previous = destinations.get(destination);
+        if (previous && (!onlyKey || onlyKey === previous.key || onlyKey === key))
+          return `${previous.label} and ${label} both write ${destination}. Choose distinct keys.`;
+        destinations.set(destination, { key, label });
       }
-      return validateRequiredTrimmed(value);
-    }
+      return "";
+    };
 
-    function validateExposeStateKey(value) {
-      return validateContextBackedKey.call(this, value, "exposeStateContext");
-    }
+    const contextKeyValidator = (field, key) =>
+      function (value) {
+        if (readField(this, field) === "none") return true;
+        const read = (name) => (name === key ? value : readField(this, name));
+        return validateRequiredTrimmed(value) && !contextConflict(read, key);
+      };
 
-    function validateExportTopicsKey(value) {
-      return validateContextBackedKey.call(this, value, "exportTopics");
-    }
+    // Generated times are seconds. Also accept the duration units from TOML.
+    const durationSeconds = (raw) => {
+      if (typeof raw === "number") return raw;
+      if (typeof raw !== "string") return NaN;
+      const match = /^(\d+(?:\.\d+)?)(ms|s|m|h)?$/.exec(raw.trim());
+      if (!match) return NaN;
+      const number = Number(match[1]);
+      return match[2] === "ms" ? number / 1000 : number * ({ m: 60, h: 3600 }[match[2]] ?? 1);
+    };
 
-    function validateExposeConfigKey(value) {
-      return validateContextBackedKey.call(this, value, "exposeConfigContext");
-    }
+    // Only the Apply button may replace the active values. One owner per setting
+    // also prevents a partial import from inheriting unrelated values in this dialog.
+    const prepareImport = (stack) => {
+      if (stack?.schema !== "lsh-stack-config/v2") {
+        throw new Error("Choose a generated lsh-stack-config/v2 file.");
+      }
+      const { options, systemConfig } = stack.coordinator ?? {};
+      const logic = stack.nodeRed?.lshLogic;
+      if (!isPlainObject(options) || !isPlainObject(logic) || !isPlainObject(systemConfig))
+        throw new Error("Expected coordinator options, systemConfig and Node-RED settings.");
+      const result = parseSystemConfigForEditor(formatJson(systemConfig));
+      if (!result.valid) throw new Error(result.errors[0]);
 
-    const validateSystemConfigJson = (value) => {
-      return parseSystemConfigForEditor(value).valid;
+      const values = {};
+      const invalid = (field) => {
+        throw new Error("Invalid stack field: " + field);
+      };
+      for (const [field, validate] of Object.entries({
+        homieBasePath: validateHomieBase,
+        lshBasePath: validateTopicBase,
+        serviceTopic: validateConcreteTopic,
+        otherDevicesPrefix: validateRequiredTrimmed,
+      })) {
+        const value = options[field];
+        if (typeof value !== "string" || !validate(value)) invalid(field);
+        values[field] = value.trim();
+      }
+      values.protocol = options.protocol;
+      if (!["json", "msgpack"].includes(values.protocol)) invalid("protocol");
+      for (const field of [
+        "clickTimeout",
+        "clickCleanupInterval",
+        "watchdogInterval",
+        "interrogateThreshold",
+        "initialStateTimeout",
+        "pingTimeout",
+      ]) {
+        const seconds = durationSeconds(options[field]);
+        const threshold = field === "clickTimeout" || field === "interrogateThreshold";
+        if (!(threshold ? validatePositiveNumber : validateTimer)(seconds)) invalid(field);
+        values[field] = seconds;
+      }
+      if (!fitsStartup(values.initialStateTimeout, values.pingTimeout)) {
+        throw new Error(startupError);
+      }
+      for (const [field, key] of [...contextExports, ["otherActorsContext"]]) {
+        const context = logic[field];
+        if (!["flow", "global"].includes(context) && !(key && context === "none")) invalid(field);
+        values[field] = context;
+        if (key) {
+          const value = logic[key];
+          if (typeof value !== "string" || (context !== "none" && !value.trim())) invalid(key);
+          values[key] = value.trim();
+        }
+      }
+      const conflict = contextConflict((key) => values[key]);
+      if (conflict) throw new Error(conflict);
+      const policy = options.subscriptionQos;
+      if (!isPlainObject(policy)) invalid("subscriptionQos");
+      for (const [key, level] of Object.entries(policy)) {
+        if (!Object.hasOwn(channels, key) || ![0, 1, 2].includes(level))
+          invalid("subscriptionQos." + key);
+      }
+      const problem = topicProblem(result.parsed, values);
+      if (problem) throw new Error(problem);
+      return { values, policy, system: result.parsed };
+    };
+
+    const importSummary = ({ values: v, system, policy }) => {
+      const context = (store, key) => (store === "none" ? "off" : store + "." + key);
+      const actions = system.devices.reduce(
+        (count, device) =>
+          count +
+          (device.longClickButtons?.length ?? 0) +
+          (device.superLongClickButtons?.length ?? 0),
+        0,
+      );
+      const qos = Object.entries(policy).map(([field, level]) => `${field} ${level}`);
+      const controllers = system.devices.map((d) => d.name).join(", ");
+      return [
+        "Review before applying",
+        `Controllers  ${controllers}  ·  Network actions  ${actions}`,
+        `MQTT  ${v.protocol.toUpperCase()}  ·  LSH  ${v.lshBasePath}  ·  Homie  ${v.homieBasePath}  ·  Service  ${v.serviceTopic}`,
+        [
+          `State  ${context(v.exposeStateContext, v.exposeStateKey)}`,
+          `Topics  ${context(v.exportTopics, v.exportTopicsKey)}`,
+          `Config  ${context(v.exposeConfigContext, v.exposeConfigKey)}`,
+          `Actors  ${v.otherActorsContext}.${v.otherDevicesPrefix}`,
+        ].join("  ·  "),
+        `Click timeout  ${v.clickTimeout} s  ·  Cleanup  ${v.clickCleanupInterval} s  ·  Initial replay  ${v.initialStateTimeout} s`,
+        `Watchdog  ${v.watchdogInterval} s  ·  Ping threshold  ${v.interrogateThreshold} s  ·  Ping timeout  ${v.pingTimeout} s`,
+        "Subscription QoS  " + (qos.join(", ") || "defaults"),
+      ].join("\n");
+    };
+
+    const editorPaths = (read) => ({
+      homieBasePath: read("homieBasePath"),
+      lshBasePath: read("lshBasePath"),
+      serviceTopic: read("serviceTopic"),
+    });
+    const validateSystemConfigJson = function (value) {
+      const result = parseSystemConfigForEditor(value);
+      if (!result.valid) return false;
+      const paths = editorPaths((field) => readField(this, field));
+      // Individual fields have their own validators, including while a node is being created.
+      return (
+        !Object.values(paths).every((path) => typeof path === "string") ||
+        !topicProblem(result.parsed, paths)
+      );
     };
 
     const SYSTEM_CONFIG_EDITOR_HEIGHT = 260;
@@ -400,7 +568,7 @@
       defaults: {
         name: { value: "" },
         // MQTT Path Settings
-        homieBasePath: { value: "homie/5/", required: true, validate: validateTopicBase },
+        homieBasePath: { value: "homie/5/", required: true, validate: validateHomieBase },
         lshBasePath: { value: "LSH/", required: true, validate: validateTopicBase },
         serviceTopic: {
           value: "LSH/Node-RED/SRV",
@@ -408,6 +576,7 @@
           validate: validateConcreteTopic,
         },
         protocol: { value: "json", required: true },
+        subscriptionQos: { value: {} },
         // Context Key Prefixes
         otherDevicesPrefix: {
           value: "other_devices",
@@ -422,11 +591,20 @@
         },
         // Context Export
         exposeStateContext: { value: "none", required: true },
-        exposeStateKey: { value: "lsh_state", validate: validateExposeStateKey },
+        exposeStateKey: {
+          value: "lsh_state",
+          validate: contextKeyValidator("exposeStateContext", "exposeStateKey"),
+        },
         exportTopics: { value: "flow", required: true },
-        exportTopicsKey: { value: "lsh_topics", validate: validateExportTopicsKey },
+        exportTopicsKey: {
+          value: "lsh_topics",
+          validate: contextKeyValidator("exportTopics", "exportTopicsKey"),
+        },
         exposeConfigContext: { value: "none", required: true },
-        exposeConfigKey: { value: "lsh_config", validate: validateExposeConfigKey },
+        exposeConfigKey: {
+          value: "lsh_config",
+          validate: contextKeyValidator("exposeConfigContext", "exposeConfigKey"),
+        },
         // Other Actors
         otherActorsContext: { value: "global", required: true },
         // Timing
@@ -438,12 +616,12 @@
         clickCleanupInterval: {
           value: 30,
           required: true,
-          validate: validatePositiveNumber,
+          validate: validateTimer,
         },
         watchdogInterval: {
           value: 60,
           required: true,
-          validate: validatePositiveNumber,
+          validate: validateTimer,
         },
         interrogateThreshold: {
           value: 120,
@@ -453,12 +631,12 @@
         initialStateTimeout: {
           value: 2,
           required: true,
-          validate: validatePositiveNumber,
+          validate: startupTimer("pingTimeout"),
         },
         pingTimeout: {
           value: 3,
           required: true,
-          validate: validatePositiveNumber,
+          validate: startupTimer("initialStateTimeout"),
         },
       },
       inputs: 1,
@@ -469,7 +647,8 @@
       },
       oneditprepare: function () {
         const node = this;
-        let importedSubscriptions = {};
+        let subscriptionQos = node.subscriptionQos || {};
+        let pendingImport;
 
         const toggleRow = (inputSelector, rowSelector, isEnabled) => {
           const $row = $(rowSelector);
@@ -492,65 +671,6 @@
           refreshSystemConfigTools();
         };
 
-        const formatJson = (value) => JSON.stringify(value, null, 2);
-
-        const normalizeImportedSubscriptions = (subscriptions) => {
-          if (!isPlainObject(subscriptions)) {
-            return {};
-          }
-
-          const normalized = {};
-          for (const [topic, config] of Object.entries(subscriptions)) {
-            if (
-              typeof topic === "string" &&
-              isPlainObject(config) &&
-              [0, 1, 2].includes(config.qos)
-            ) {
-              normalized[topic] = { qos: config.qos };
-            }
-          }
-          return normalized;
-        };
-
-        const subscriptionQosFor = (topic, fallbackQos) =>
-          importedSubscriptions[topic]?.qos ?? fallbackQos;
-
-        const buildTopicPreviewRows = (systemConfig) => {
-          const homieBasePath = String($("#node-input-homieBasePath").val() || "");
-          const lshBasePath = String($("#node-input-lshBasePath").val() || "");
-          const rows = [];
-
-          for (const device of systemConfig.devices || []) {
-            const deviceName = device.name;
-            const lshTopics = [
-              ["conf", "configuration", 2],
-              ["state", "state", 2],
-              ["events", "controller events", 2],
-              ["bridge", "bridge diagnostics", 2],
-            ];
-
-            for (const [suffix, purpose, fallbackQos] of lshTopics) {
-              const topic = `${lshBasePath}${deviceName}/${suffix}`;
-              rows.push({
-                device: deviceName,
-                purpose,
-                qos: subscriptionQosFor(topic, fallbackQos),
-                topic,
-              });
-            }
-
-            const homieTopic = `${homieBasePath}${deviceName}/$state`;
-            rows.push({
-              device: deviceName,
-              purpose: "Homie lifecycle",
-              qos: subscriptionQosFor(homieTopic, 1),
-              topic: homieTopic,
-            });
-          }
-
-          return rows.sort((left, right) => left.topic.localeCompare(right.topic));
-        };
-
         const renderTopicPreview = (result) => {
           const $tbody = $("#node-input-topicPreview tbody");
           const $summary = $("#node-input-topicPreviewSummary");
@@ -561,14 +681,26 @@
             return;
           }
 
-          const rows = buildTopicPreviewRows(result.parsed);
+          const paths = editorPaths(current);
+          if (!validateHomieBase(paths.homieBasePath) || !validateTopicBase(paths.lshBasePath)) {
+            $summary.text("Check both base paths. For Homie use a domain followed by /5/.");
+            return;
+          }
+          const rows = topicRows(result.parsed, paths).sort((a, b) =>
+            a.topic.localeCompare(b.topic),
+          );
+          const problem = topicProblem(result.parsed, paths, rows);
+          if (problem) {
+            $summary.text(problem);
+            return;
+          }
           $summary.text(
             `${rows.length} exact subscriptions for ${result.parsed.devices.length} devices.`,
           );
           for (const row of rows) {
             $("<tr>")
               .append($("<td>").text(row.topic))
-              .append($("<td>").text(row.qos))
+              .append($("<td>").text(subscriptionQos[row.key] ?? row.defaultQos))
               .append($("<td>").text(row.device))
               .append($("<td>").text(row.purpose))
               .appendTo($tbody);
@@ -621,98 +753,85 @@
           }
         };
 
-        const applyStackConfig = (stackConfig) => {
-          if (!isPlainObject(stackConfig) || stackConfig.schema !== "lsh-stack-config/v1") {
-            throw new Error("Expected an lsh-stack-config/v1 JSON document.");
-          }
-
-          const coordinatorOptions = isPlainObject(stackConfig.coordinator?.options)
-            ? stackConfig.coordinator.options
-            : {};
-          const nodeRedConfig = isPlainObject(stackConfig.nodeRed?.lshLogic)
-            ? stackConfig.nodeRed.lshLogic
-            : {};
-
-          const homieBasePath = coordinatorOptions.homieBasePath ?? stackConfig.homieBasePath;
-          const lshBasePath = coordinatorOptions.lshBasePath ?? stackConfig.lshBasePath;
-          const serviceTopic = coordinatorOptions.serviceTopic ?? stackConfig.serviceTopic;
-          const protocol =
-            nodeRedConfig.protocol ?? coordinatorOptions.protocol ?? stackConfig.protocol;
-
-          if (typeof homieBasePath === "string") {
-            $("#node-input-homieBasePath").val(homieBasePath);
-          }
-          if (typeof lshBasePath === "string") {
-            $("#node-input-lshBasePath").val(lshBasePath);
-          }
-          if (typeof serviceTopic === "string") {
-            $("#node-input-serviceTopic").val(serviceTopic);
-          }
-          if (protocol === "json" || protocol === "msgpack") {
-            $("#node-input-protocol").val(protocol).trigger("change");
-          }
-
-          if (typeof nodeRedConfig.systemConfigJson === "string") {
-            setSystemConfigText(nodeRedConfig.systemConfigJson);
-          } else if (isPlainObject(stackConfig.coordinator?.systemConfig)) {
-            setSystemConfigText(formatJson(stackConfig.coordinator.systemConfig));
-          } else {
-            throw new Error("Stack config does not contain coordinator.systemConfig.");
-          }
-
-          importedSubscriptions = normalizeImportedSubscriptions(
-            stackConfig.coordinator?.subscriptions,
+        const showImport = (pending, message, error = false) => {
+          pendingImport = pending;
+          $("#node-input-applyStackConfig, #node-input-discardStackConfig").toggle(
+            Boolean(pending),
           );
           $("#node-input-stackConfigFeedback")
-            .removeClass("lsh-validation-error")
-            .addClass("lsh-validation-ok")
-            .text("Imported generated stack config.");
-          refreshConditionalFields();
-          refreshSystemConfigTools();
+            .removeClass("lsh-validation-ok lsh-validation-error")
+            .addClass(error ? "lsh-validation-error" : "lsh-validation-ok")
+            .text(message);
+          if (pending || error) {
+            $("#node-input-stackConfigFeedback")[0]?.parentElement?.scrollIntoView?.({
+              block: "nearest",
+            });
+          }
         };
 
+        $("#node-input-applyStackConfig").on("click", () => {
+          if (!pendingImport) return;
+          const { values, system, policy } = pendingImport;
+          // All fields change together before any 'change' handler can inspect the form.
+          for (const [field, value] of Object.entries(values)) $("#node-input-" + field).val(value);
+          subscriptionQos = policy;
+          node._lshImportedQos = policy;
+          setSystemConfigText(formatJson(system));
+          for (const field of Object.keys(values)) $("#node-input-" + field).trigger("change");
+          refreshConditionalFields();
+          showImport(null, "Applied to the form. Select Done to save.");
+        });
+        $("#node-input-discardStackConfig").on("click", () =>
+          showImport(null, "Import discarded."),
+        );
+
         const refreshConditionalFields = () => {
-          const exposeStateEnabled = $("#node-input-exposeStateContext").val() !== "none";
-          toggleRow("#node-input-exposeStateKey", "#node-row-exposeStateKey", exposeStateEnabled);
-
-          const exportTopicsEnabled = $("#node-input-exportTopics").val() !== "none";
-          toggleRow(
-            "#node-input-exportTopicsKey",
-            "#node-row-exportTopicsKey",
-            exportTopicsEnabled,
-          );
-
-          const exposeConfigEnabled = $("#node-input-exposeConfigContext").val() !== "none";
-          toggleRow(
-            "#node-input-exposeConfigKey",
-            "#node-row-exposeConfigKey",
-            exposeConfigEnabled,
-          );
-
+          for (const [field, key] of contextExports) {
+            toggleRow(
+              "#node-input-" + key,
+              "#node-row-" + key,
+              $("#node-input-" + field).val() !== "none",
+            );
+          }
           const msgpackEnabled = $("#node-input-protocol").val() === "msgpack";
           $("#node-row-protocol-msgpack-tip").toggle(msgpackEnabled);
         };
 
-        $("#node-input-exposeStateContext").on("change", () => {
-          refreshConditionalFields();
-          $("#node-input-exposeStateKey").trigger("change");
-        });
-
-        $("#node-input-exportTopics").on("change", () => {
-          refreshConditionalFields();
-          $("#node-input-exportTopicsKey").trigger("change");
-        });
-
-        $("#node-input-exposeConfigContext").on("change", () => {
-          refreshConditionalFields();
-          $("#node-input-exposeConfigKey").trigger("change");
-        });
+        const current = (field) => $("#node-input-" + field).val();
+        node._lshCurrent = current;
+        const showStartupError = () => {
+          const replay = current("initialStateTimeout");
+          const ping = current("pingTimeout");
+          const overflow =
+            validateTimer(replay) && validateTimer(ping) && !fitsStartup(replay, ping);
+          $("#node-input-startupValidation")
+            .text(overflow ? startupError : "")
+            .toggle(overflow);
+        };
+        $("#node-input-initialStateTimeout, #node-input-pingTimeout").on(
+          "change input",
+          showStartupError,
+        );
+        showStartupError();
+        const showContextConflict = () => {
+          const conflict = contextConflict(current);
+          $("#node-input-contextValidation").text(conflict).toggle(Boolean(conflict));
+        };
+        for (const [field, key] of contextExports) {
+          $("#node-input-" + field).on("change", () => {
+            refreshConditionalFields();
+            $("#node-input-" + key).trigger("change");
+            showContextConflict();
+          });
+          $("#node-input-" + key).on("change input", showContextConflict);
+        }
+        showContextConflict();
 
         $("#node-input-protocol").on("change", refreshConditionalFields);
         $("details.lsh-config-section").on("toggle", () => {
           scheduleSystemConfigEditorResize(node);
         });
-        $("#node-input-homieBasePath, #node-input-lshBasePath").on(
+        $("#node-input-homieBasePath, #node-input-lshBasePath, #node-input-serviceTopic").on(
           "change keyup",
           refreshSystemConfigTools,
         );
@@ -734,17 +853,23 @@
           }
 
           const reader = new FileReader();
+          node._lshImportReader = reader;
+          showImport(null, "Reading file…");
+          this.value = "";
           reader.onload = () => {
+            if (node._lshImportReader !== reader) return;
+            delete node._lshImportReader;
             try {
-              applyStackConfig(JSON.parse(String(reader.result || "")));
+              const pending = prepareImport(JSON.parse(String(reader.result || "")));
+              showImport(pending, importSummary(pending));
             } catch (error) {
-              $("#node-input-stackConfigFeedback")
-                .removeClass("lsh-validation-ok")
-                .addClass("lsh-validation-error")
-                .text(error instanceof Error ? error.message : String(error));
-            } finally {
-              this.value = "";
+              showImport(null, error instanceof Error ? error.message : String(error), true);
             }
+          };
+          reader.onerror = () => {
+            if (node._lshImportReader !== reader) return;
+            delete node._lshImportReader;
+            showImport(null, "Could not read the file.", true);
           };
           reader.readAsText(file);
         });
@@ -774,12 +899,19 @@
         refreshSystemConfigTools();
       },
       oneditsave: function () {
+        delete this._lshCurrent;
+        if (this._lshImportedQos) this.subscriptionQos = this._lshImportedQos;
+        delete this._lshImportReader;
+        delete this._lshImportedQos;
         if (this._lshSystemConfigEditor) {
           $("#node-input-systemConfigJson").val(this._lshSystemConfigEditor.getValue());
         }
         destroySystemConfigEditor(this);
       },
       oneditcancel: function () {
+        delete this._lshCurrent;
+        delete this._lshImportReader;
+        delete this._lshImportedQos;
         destroySystemConfigEditor(this);
       },
       oneditresize: function () {
@@ -869,6 +1001,35 @@
       margin-left: 110px;
       margin-bottom: 8px;
     }
+    .lsh-import-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    .lsh-import-panel {
+      white-space: normal;
+      margin-bottom: 8px;
+    }
+    #node-input-stackConfigFeedback {
+      margin: 0 0 6px;
+      max-width: 100%;
+      max-height: 34vh;
+      overflow: auto;
+      white-space: pre-line;
+    }
+    #node-input-stackConfigFeedback:not(:empty) {
+      border-left: 3px solid currentColor;
+      padding: 6px 10px;
+      background: var(--red-ui-secondary-background, transparent);
+    }
+    #node-input-stackConfigFeedback::first-line {
+      font-weight: bold;
+    }
     .lsh-system-config {
       box-sizing: border-box;
       width: 100%;
@@ -926,7 +1087,7 @@
       font-family: var(--red-ui-monospace-font, monospace);
       overflow-wrap: anywhere;
     }
-    @media (max-width: 800px) {
+    @media (max-width: 960px) {
       /* Node-RED measures a desktop minimum when the editor opens. */
       .red-ui-tray-body:has(.lsh-config-section) {
         min-width: 0 !important;
@@ -958,36 +1119,70 @@
     }
   </style>
 
+  <div class="lsh-import-bar">
+    <button type="button" class="red-ui-button" id="node-input-importStackConfig">
+      Import Stack Config
+    </button>
+    <span>Preview <code>generated/lsh-stack-config.json</code> before applying.</span>
+    <input
+      type="file"
+      id="node-input-stackConfigFile"
+      accept="application/json,.json"
+      style="display: none;"
+    />
+  </div>
+  <div class="lsh-import-panel">
+    <span
+      id="node-input-stackConfigFeedback"
+      class="lsh-validation-message"
+      aria-live="polite"
+    ></span>
+    <button
+      type="button"
+      class="red-ui-button primary"
+      id="node-input-applyStackConfig"
+      style="display:none"
+    >
+      Apply import
+    </button>
+    <button
+      type="button"
+      class="red-ui-button"
+      id="node-input-discardStackConfig"
+      style="display:none"
+    >
+      Discard
+    </button>
+  </div>
+
   <details class="lsh-config-section" open>
     <summary class="lsh-config-section-title">
       <i class="fa fa-sitemap"></i> MQTT &amp; Protocol
     </summary>
     <div class="form-row">
       <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-      <input type="text" id="node-input-name" placeholder="LSH Logic Core" />
+      <input type="text" id="node-input-name" placeholder="LSH Logic" />
     </div>
     <div class="form-row">
       <label for="node-input-homieBasePath">Homie Base Path</label>
       <input type="text" id="node-input-homieBasePath" placeholder="e.g., homie/5/" />
       <span class="lsh-form-tip"
-        >Base path for Homie v5 topics, including the convention version segment. Must end with a
-        '/' and must not contain MQTT wildcards or empty segments.</span
+        >Use one domain and version 5, for example <code>homie/5/</code>.</span
       >
     </div>
     <div class="form-row">
       <label for="node-input-lshBasePath">LSH Base Path</label>
       <input type="text" id="node-input-lshBasePath" placeholder="e.g., LSH/" />
       <span class="lsh-form-tip"
-        >Base path for LSH topics. Must end with a '/' and must not contain MQTT wildcards or empty
-        segments.</span
+        >Use the same prefix as the Bridge, including the trailing slash.</span
       >
     </div>
     <div class="form-row">
       <label for="node-input-serviceTopic">Service Topic</label>
       <input type="text" id="node-input-serviceTopic" placeholder="e.g., LSH/Node-RED/SRV" />
       <span class="lsh-form-tip"
-        >Hop-local bridge service topic used for <code>PING</code> and startup <code>BOOT</code>.
-        Must be a concrete topic, not a wildcard subscription.</span
+        >The Bridge listens here for <code>PING</code> and <code>BOOT</code>. Use the exact
+        topic.</span
       >
     </div>
 
@@ -1014,18 +1209,9 @@
     <div class="form-row">
       <label for="node-input-systemConfigJson">System Config</label>
       <div class="lsh-editor-toolbar">
-        <button type="button" class="red-ui-button" id="node-input-importStackConfig">
-          Import Stack Config
-        </button>
         <button type="button" class="red-ui-button" id="node-input-formatSystemConfig">
           Format JSON
         </button>
-        <input
-          type="file"
-          id="node-input-stackConfigFile"
-          accept="application/json,.json"
-          style="display: none;"
-        />
       </div>
       <textarea id="node-input-systemConfigJson" class="lsh-system-config" rows="12"></textarea>
       <div
@@ -1034,11 +1220,6 @@
       ></div>
       <span
         id="node-input-systemConfigValidation"
-        class="lsh-validation-message"
-        aria-live="polite"
-      ></span>
-      <span
-        id="node-input-stackConfigFeedback"
         class="lsh-validation-message"
         aria-live="polite"
       ></span>
@@ -1073,7 +1254,7 @@
     <div class="lsh-config-subtitle">Click Protocol</div>
     <div class="form-row">
       <label for="node-input-clickTimeout">Click Confirm Timeout (s)</label>
-      <input type="number" id="node-input-clickTimeout" style="width: 80px;" min="0.1" step="0.1" />
+      <input type="number" id="node-input-clickTimeout" style="width: 80px;" min="0" step="any" />
       <span class="lsh-form-tip"
         >Hard timeout for the pending request → confirm phase. Keep it close to the controller
         timeout.</span
@@ -1085,8 +1266,8 @@
         type="number"
         id="node-input-clickCleanupInterval"
         style="width: 80px;"
-        min="0.1"
-        step="0.1"
+        min="0"
+        step="any"
       />
       <span class="lsh-form-tip"
         >Periodic sweep for stale click slots. Late confirmations are still rejected
@@ -1101,8 +1282,8 @@
         type="number"
         id="node-input-initialStateTimeout"
         style="width: 80px;"
-        min="0.1"
-        step="0.1"
+        min="0"
+        step="any"
       />
       <span class="lsh-form-tip"
         >Wait only if startup <code>BOOT</code> is needed. If all devices already have
@@ -1117,8 +1298,8 @@
         type="number"
         id="node-input-watchdogInterval"
         style="width: 80px;"
-        min="0.1"
-        step="0.1"
+        min="0"
+        step="any"
       />
       <span class="lsh-form-tip">Frequency of periodic hop-local device health checks.</span>
     </div>
@@ -1128,18 +1309,19 @@
         type="number"
         id="node-input-interrogateThreshold"
         style="width: 80px;"
-        min="0.1"
-        step="0.1"
+        min="0"
+        step="any"
       />
       <span class="lsh-form-tip">Seconds of silence before sending a ping.</span>
     </div>
     <div class="form-row">
       <label for="node-input-pingTimeout">Ping Timeout (s)</label>
-      <input type="number" id="node-input-pingTimeout" style="width: 80px;" min="0.1" step="0.1" />
+      <input type="number" id="node-input-pingTimeout" style="width: 80px;" min="0" step="any" />
       <span class="lsh-form-tip"
         >Seconds to wait for a ping response before marking a device as stale.</span
       >
     </div>
+    <div id="node-input-startupValidation" class="lsh-validation-error" role="alert"></div>
   </details>
 
   <details class="lsh-config-section">
@@ -1195,6 +1377,7 @@
           >Context key read by helper nodes for effective coordinator settings.</span
         >
       </div>
+      <div id="node-input-contextValidation" class="lsh-validation-error" role="alert"></div>
       <hr />
       <h4>Read External Actor State</h4>
       <div class="form-row">
@@ -1286,7 +1469,8 @@
   <p>
     The editor validates the JSON against the LSH System Config schema, offers schema-aware
     completions/snippets, previews exact MQTT topics, and can import the generated
-    <code>lsh-stack-config/v1</code> export from <code>lsh-core</code>.
+    <code>lsh-stack-config/v2</code> export. Review the paths, contexts, QoS and times in seconds
+    before choosing Apply import.
   </p>
   <pre><code>{
   "devices": [
@@ -1323,7 +1507,7 @@
     <dd>
       Set the Homie lifecycle base path, LSH topic base path, bridge service topic, and payload
       format. Base paths must end with <code>/</code> and must not contain MQTT wildcards. The
-      service topic must be a concrete publish topic.
+      service topic must be a concrete publish topic separate from the device channels.
     </dd>
 
     <dt>System Config</dt>

@@ -1,8 +1,4 @@
-/**
- * Portable scenarios recovered from the installation's manual MQTT harness.
- * Exercise the real wrapper and coordinator with synthetic Node-RED messages:
- * no broker address, socket, retained cleanup or physical device is involved.
- */
+/** Send synthetic MQTT messages through the real node and coordinator without a broker. */
 import {
   ClickType,
   LSH_WIRE_PROTOCOL_MAJOR,
@@ -21,7 +17,7 @@ import type { MockNodeInstance } from "./helpers/nodeRedTestUtils";
 
 type Input = (message: NodeMessage, send: unknown, done: (error?: Error) => void) => void;
 const LSH = "tests/network-click/lsh/";
-const HOMIE = "tests/network-click/homie/5/";
+const HOMIE = "network-click-test/5/";
 const codec = new LshCodec();
 
 describe.each(["json", "msgpack"] as const)("isolated network clicks (%s)", (protocol) => {
@@ -99,7 +95,7 @@ describe.each(["json", "msgpack"] as const)("isolated network clicks (%s)", (pro
 
   afterEach(async () => {
     jest.restoreAllMocks();
-    await instance.getCoordinator().stop();
+    await instance?.getCoordinator().stop();
   });
 
   it.each([ClickType.Long, ClickType.SuperLong])(

@@ -58,6 +58,7 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
     lshBasePath: config.lshBasePath,
     serviceTopic: config.serviceTopic,
     protocol: config.protocol,
+    subscriptionQos: config.subscriptionQos,
     otherDevicesPrefix: config.otherDevicesPrefix,
     clickTimeout: config.clickTimeout,
     clickCleanupInterval: config.clickCleanupInterval,
@@ -80,7 +81,7 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
     "Other Actors Context",
   );
 
-  return {
+  const normalized = {
     ...config,
     ...coordinatorOptions,
     exposeStateContext,
@@ -100,6 +101,23 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
       exposeConfigContext,
     ),
   };
+
+  // Node-RED stores the latest value at each destination. A collision would
+  // silently replace the settings or subscriptions as soon as state changes.
+  const destinations = new Map<string, string>();
+  for (const [scope, field] of [
+    [exposeStateContext, "exposeStateKey"],
+    [exportTopics, "exportTopicsKey"],
+    [exposeConfigContext, "exposeConfigKey"],
+  ] as const) {
+    if (scope === "none") continue;
+    const destination = scope + "." + normalized[field];
+    const previous = destinations.get(destination);
+    if (previous)
+      throw new Error(`${previous} and ${field} both write ${destination}. Choose distinct keys.`);
+    destinations.set(destination, field);
+  }
+  return normalized;
 };
 
 /**

@@ -13,7 +13,7 @@ const allowedFilePatterns = [
   /^dist\/[^.][\w./-]*$/,
   /^docs\/[^.][\w./-]*\.md$/,
   /^examples\/[^.][\w./-]*\.json$/,
-  /^images\/[^.][\w./-]*\.(png|jpg|jpeg|webp)$/,
+  /^images\/[^.][\w./-]*\.webp$/,
 ];
 
 const requiredFiles = [
@@ -40,12 +40,12 @@ const requiredFiles = [
   "examples/lsh-logic.json",
   "examples/inline-config.minimal.json",
   "examples/inline-config.multi-device.json",
-  "images/actuator-sync-flow.png",
-  "images/external-state-flow.png",
-  "images/logic-flow.png",
-  "images/lsh-actuator-sync-node.png",
-  "images/lsh-external-state-node.png",
-  "images/lsh-logic-node.png",
+  "images/actuator-sync-flow.webp",
+  "images/external-state-flow.webp",
+  "images/logic-flow.webp",
+  "images/lsh-actuator-sync-node.webp",
+  "images/lsh-external-state-node.webp",
+  "images/lsh-logic-node.webp",
 ];
 
 const unexpected = files.filter(
