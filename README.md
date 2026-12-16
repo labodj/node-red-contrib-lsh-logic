@@ -1,51 +1,36 @@
-# Labo Smart Home · LSH Logic for Node-RED
+# LSH Logic for Node-RED
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp">
-  <img align="right" width="100" height="100" alt="" src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp">
+  <img align="right" width="84" height="84" alt="" src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp">
 </picture>
 
-[![npm](https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
-[![CI](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml)
-[![Latest Release](https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&sort=semver)](https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest)
+LSH Logic is a Node-RED extension for [Labo Smart Home](https://github.com/labodj/labo-smart-home),
+a wired home automation system. A long press by the front door can turn off
+lights across several rooms, even when each room has its own controller.
 
-**[Start with Labo Smart Home](https://github.com/labodj/labo-smart-home#quick-start)** · [Command reference](https://github.com/labodj/labo-smart-home/blob/main/COMMANDS.md)
+The node runs the [Coordinator](https://github.com/labodj/labo-smart-home-coordinator)
+inside your flow. It listens for button presses and sends commands over MQTT.
+If you already run the standalone Coordinator, choose one place to run these rules.
 
-Use this node to coordinate actions between rooms inside Node-RED. Skip it for local buttons or when the standalone coordinator already manages these devices.
-
-**Try your first flow.** [Install the node](#install). In Node-RED choose Import and select `generated/node-red-flow.json` from your installation. To explore the wiring first, open the [sample flow](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-logic.json). Select your broker in both MQTT nodes and attach a Debug node to Configuration. Review the targets before enabling the tab and deploying. Look for the subscriptions in the Debug sidebar. If none appear, check [the wiring](#basic-wiring) and broker connection.
-
-The package also includes two small helper nodes:
-
-- `lsh-external-state` stores non-LSH actor state in the context shape that the
-  coordinator reads for smart toggles;
-- `lsh-actuator-sync` mirrors a downstream smart device state back to the LSH
-  actuator that powers it.
-
-The original LSH installation uses Controllino controllers and ESP32 bridges,
-but the useful boundary is the protocol: if a device stack publishes the same
-LSH and Homie topics, this node can orchestrate it from Node-RED.
-
-![LSH Logic Node](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-node.webp)
+**[Install the nodes](#install)** · [Connect a flow](#basic-wiring) ·
+[Configure an action](#configure-the-node)
 
 ## When to Use It
 
-Use this node when Node-RED should own the orchestration layer for
-LSH-compatible devices:
+Use this package if your controllers publish LSH messages through an
+[ESP32 Bridge](https://github.com/labodj/lsh-bridge) or a compatible device.
+Node-RED connects to the same MQTT broker as the bridges.
 
-- track configured devices, actuator state, and Homie lifecycle;
-- react to long-click and super-long-click events;
-- send commands back to LSH devices;
-- route generic intents to flows that target Zigbee, Tasmota, Home Assistant, or
-  custom systems;
-- keep external actor state available for smart-toggle decisions;
-- synchronize downstream smart bulbs or modules back to the upstream LSH relay
-  when an external app changes their state;
-- keep startup, watchdog, and recovery behavior predictable after restarts.
+The main node handles presses across controllers. Two optional helpers let
+you include devices such as a Zigbee bulb in the same flow.
 
-The node is focused on LSH messages; its input expects the LSH protocol. Keep
-other devices in normal Node-RED flows, and handle LSH-generated intents through
-the **Other Actor Commands** output.
+- [External State](#external-state-helper) remembers whether the bulb is on
+  so a button can toggle it correctly.
+- [Actuator Sync](#actuator-sync-helper) can switch the relay that powers
+  the bulb when its state changes in another app.
+
+![LSH Logic node and its five outputs](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-node.webp)
 
 ## Install
 
@@ -105,13 +90,18 @@ Most installations touch two places:
 - the inline **System Config** JSON, which lists LSH devices and long-click
   actions.
 
-The editor validates that JSON against the LSH System Config shape, offers
-LSH-specific JSON completions/snippets, previews the exact MQTT topic set, and
-imports a launcher `lsh-stack-config/v2` file. Review the proposed
-settings, choose **Apply import**, then **Done** to keep them. A timeout of
-`250ms` appears as `0.25` seconds. If two enabled exports would write the
-same key in the same scope, the editor explains the conflict before applying
-any changes.
+The editor checks the JSON, suggests completions and previews the MQTT topics.
+To update an existing node from a launcher project, choose **Import Stack Config**
+and select `generated/lsh-stack-config.json` (format `lsh-stack-config/v2`).
+Check the proposed actions, timeouts and context keys before choosing
+**Apply import** and **Done**. Importing the whole example flow would add
+another coordinator. The editor flags conflicting context keys before applying
+the import.
+
+**Click Confirm Timeout** limits how long the node accepts a confirmation
+from the controller. The default is 2 seconds. A valid confirmation triggers
+the action immediately. The controller decides how long a button must be held.
+The editor displays `250ms` as `0.25` seconds.
 
 Multiple `lsh-logic` nodes can run in the same Node-RED runtime when each one
 owns a distinct LSH stack, MQTT topic space, or isolated test flow. Keep their
@@ -233,6 +223,10 @@ JSON payloads are the default. MsgPack is available when your firmware supports
 it and the upstream `mqtt in` node preserves LSH payloads as Buffers.
 
 ## Documentation
+
+[![npm](https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
+[![CI](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml)
+[![Latest Release](https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&sort=semver)](https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest)
 
 The full documentation map lives in
 [DOCS.md](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/DOCS.md).
