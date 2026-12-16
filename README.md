@@ -1,17 +1,39 @@
-# LSH Logic for Node-RED
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp">
+    <img width="96" height="96" alt="" src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp">
+  </picture><br>
+  LSH Logic for Node-RED
+</h1>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp">
-  <img align="right" width="84" height="84" alt="" src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp">
-</picture>
+<p align="center">
+  <a href="https://homieiot.github.io/">
+    <img width="147" height="45" alt="Works with MQTT Homie" src="https://homieiot.github.io/img/works-with-homie.svg">
+  </a>
+</p>
 
-LSH Logic is a Node-RED extension for [Labo Smart Home](https://github.com/labodj/labo-smart-home),
-a wired home automation system. A long press by the front door can turn off
-lights across several rooms, even when each room has its own controller.
+<p align="center">
+  <a href="https://www.npmjs.com/package/node-red-contrib-lsh-logic">
+    <img alt="npm" src="https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg">
+  </a>
+  <a href="https://flows.nodered.org/node/node-red-contrib-lsh-logic">
+    <img alt="Node-RED Library" src="https://img.shields.io/badge/Node--RED-Library-8f0000.svg">
+  </a>
+  <a href="https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml">
+    <img alt="CI" src="https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main">
+  </a>
+  <a href="https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest">
+    <img alt="Latest Release" src="https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&amp;sort=semver">
+  </a>
+</p>
+
+**Turn off the lights in several rooms with one long press at the front door.**
+LSH Logic brings [Labo Smart Home](https://github.com/labodj/labo-smart-home)
+controllers together in a Node-RED flow.
 
 The node runs the [Coordinator](https://github.com/labodj/labo-smart-home-coordinator)
-inside your flow. It listens for button presses and sends commands over MQTT.
-If you already run the standalone Coordinator, choose one place to run these rules.
+in your flow. It receives button presses and sends commands over MQTT.
+Use one coordinator per group of controllers to avoid duplicate actions.
 
 **[Install the nodes](#install)** · [Connect a flow](#basic-wiring) ·
 [Configure an action](#configure-the-node)
@@ -223,10 +245,6 @@ JSON payloads are the default. MsgPack is available when your firmware supports
 it and the upstream `mqtt in` node preserves LSH payloads as Buffers.
 
 ## Documentation
-
-[![npm](https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg)](https://www.npmjs.com/package/node-red-contrib-lsh-logic)
-[![CI](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml)
-[![Latest Release](https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&sort=semver)](https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest)
 
 The full documentation map lives in
 [DOCS.md](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/DOCS.md).

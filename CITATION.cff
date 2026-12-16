@@ -1,18 +1,22 @@
 cff-version: 1.2.0
-message: "If you use or reference node-red-contrib-lsh-logic, please cite it using the metadata below."
-title: "node-red-contrib-lsh-logic"
+message: "If you use LSH Logic for Node-RED in your work, please cite this release."
+title: "LSH Logic for Node-RED"
 type: software
+version: "4.0.0"
+date-released: "2026-12-16"
 authors:
   - family-names: "Labardi"
     given-names: "Jacopo"
 repository-code: "https://github.com/labodj/node-red-contrib-lsh-logic"
-url: "https://github.com/labodj/node-red-contrib-lsh-logic"
 license: "Apache-2.0"
-abstract: "Node-RED orchestration node for the LSH ecosystem, with MQTT logic, Homie lifecycle support and robust device recovery."
+repository-artifact: "https://www.npmjs.com/package/node-red-contrib-lsh-logic"
+abstract: >-
+  Node-RED nodes for distributed actions in Labo Smart Home. LSH Logic runs the
+  coordinator inside a flow, routes MQTT commands between controllers and synchronizes
+  actuators with the observed state of external devices.
 keywords:
-  - node-red
-  - mqtt
-  - home-assistant
-  - homie
-  - smart-home
-  - lsh
+  - Node-RED
+  - distributed home automation
+  - MQTT
+  - Homie 5
+  - TypeScript

@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 
 const roots = ["README.md", "DOCS.md", "LIFECYCLE.md", "docs"];
 const errors = [];
+const levelOneHeading = /^(?:# |<h1(?:\s[^>]*)?>)/i;
 
 const collectMarkdownFiles = async (entry) => {
   if (entry.endsWith(".md")) {
@@ -48,7 +49,7 @@ for (const file of markdownFiles) {
     if (!firstMeaningfulLine && line.trim()) {
       firstMeaningfulLine = line;
     }
-    if (!inFence && /^# /.test(line)) {
+    if (!inFence && levelOneHeading.test(line)) {
       h1Count += 1;
     }
     for (const match of line.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
@@ -61,7 +62,7 @@ for (const file of markdownFiles) {
   if (inFence) {
     errors.push(`${displayPath} has an unclosed fenced code block.`);
   }
-  if (!firstMeaningfulLine.startsWith("# ")) {
+  if (!levelOneHeading.test(firstMeaningfulLine)) {
     errors.push(`${displayPath} must start with a level-1 heading.`);
   }
   if (h1Count !== 1) {
