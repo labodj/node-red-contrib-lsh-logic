@@ -1,30 +1,23 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp">
-    <img width="96" height="96" alt="" src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp">
-  </picture><br>
-  LSH Logic for Node-RED
-</h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)"
+  srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp"
+><img width="96" height="96" alt=""
+  src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp"
+></picture><br>LSH Logic for Node-RED</h1>
 
 <p align="center">
-  <a href="https://homieiot.github.io/">
-    <img width="147" height="45" alt="Works with MQTT Homie" src="https://homieiot.github.io/img/works-with-homie.svg">
-  </a>
+  <a href="https://homieiot.github.io/"><img
+    width="147" height="45" alt="Works with MQTT Homie" src="https://homieiot.github.io/img/works-with-homie.svg"></a>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/node-red-contrib-lsh-logic">
-    <img alt="npm" src="https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg">
-  </a>
-  <a href="https://flows.nodered.org/node/node-red-contrib-lsh-logic">
-    <img alt="Node-RED Library" src="https://img.shields.io/badge/Node--RED-Library-8f0000.svg">
-  </a>
-  <a href="https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml">
-    <img alt="CI" src="https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main">
-  </a>
-  <a href="https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest">
-    <img alt="Latest Release" src="https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&amp;sort=semver">
-  </a>
+  <a href="https://www.npmjs.com/package/node-red-contrib-lsh-logic"><img
+    alt="npm" src="https://img.shields.io/npm/v/node-red-contrib-lsh-logic.svg"></a>
+  <a href="https://flows.nodered.org/node/node-red-contrib-lsh-logic"><img
+    alt="Node-RED Library" src="https://img.shields.io/badge/Node--RED-Library-8f0000.svg"></a>
+  <a href="https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml"><img
+    alt="CI" src="https://github.com/labodj/node-red-contrib-lsh-logic/actions/workflows/ci.yaml/badge.svg?branch=main"></a>
+  <a href="https://github.com/labodj/node-red-contrib-lsh-logic/releases/latest"><img
+    alt="Latest Release" src="https://img.shields.io/github/v/release/labodj/node-red-contrib-lsh-logic?display_name=tag&amp;sort=semver"></a>
 </p>
 
 **Turn off the lights in several rooms with one long press at the front door.**
