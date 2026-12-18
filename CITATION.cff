@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use LSH Logic for Node-RED in your work, please cite this release."
 title: "LSH Logic for Node-RED"
 type: software
-version: "4.0.0"
-date-released: "2026-12-16"
+version: "5.0.0"
+date-released: "2026-12-18"
 authors:
   - family-names: "Labardi"
     given-names: "Jacopo"

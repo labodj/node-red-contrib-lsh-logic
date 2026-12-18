@@ -19,6 +19,7 @@ import {
   normalizeBoolean,
   normalizeBooleanState,
   normalizeContextName,
+  normalizeContextPath,
   normalizeMessageString,
   normalizeNonNegativeNumber,
   normalizeRequiredString,
@@ -132,9 +133,9 @@ const normalizeQos = (value: unknown): CommandQos => {
 const normalizeConfig = (config: LshActuatorSyncNodeDef): NormalizedLshActuatorSyncNodeDef => ({
   ...config,
   stateContext: normalizeContextName(config.stateContext, "State Context"),
-  stateKey: normalizeRequiredString(config.stateKey, "State Context Key"),
+  stateKey: normalizeContextPath(config.stateKey, "State Context Key"),
   configContext: normalizeContextName(config.configContext, "Config Context"),
-  configKey: normalizeRequiredString(config.configKey, "Config Context Key"),
+  configKey: normalizeContextPath(config.configKey, "Config Context Key"),
   desiredStateProperty: normalizeRequiredString(
     config.desiredStateProperty,
     "Desired State Property",

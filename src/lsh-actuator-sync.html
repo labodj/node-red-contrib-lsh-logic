@@ -1,6 +1,14 @@
 <!-- Node-RED Registration Script -->
 <script type="text/javascript">
   (function () {
+    const isContextId = (name) =>
+      /^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(name) &&
+      !["__proto__", "constructor", "prototype"].includes(name);
+    const validContextPath = (value) =>
+      String(value ?? "")
+        .trim()
+        .split(".")
+        .every(isContextId);
     const validateRequiredTrimmed = (value) => String(value || "").trim().length > 0;
     const validateNonNegativeNumber = (value) => {
       const numericValue = Number(value);
@@ -13,9 +21,9 @@
       defaults: {
         name: { value: "" },
         stateContext: { value: "global", required: true },
-        stateKey: { value: "lsh_state", required: true, validate: validateRequiredTrimmed },
+        stateKey: { value: "lsh_state", required: true, validate: validContextPath },
         configContext: { value: "global", required: true },
-        configKey: { value: "lsh_config", required: true, validate: validateRequiredTrimmed },
+        configKey: { value: "lsh_config", required: true, validate: validContextPath },
         desiredStateProperty: {
           value: "payload",
           required: true,

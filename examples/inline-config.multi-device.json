@@ -8,7 +8,6 @@
           "actors": [
             {
               "name": "j1",
-              "allActuators": false,
               "actuators": [1, 2]
             }
           ],

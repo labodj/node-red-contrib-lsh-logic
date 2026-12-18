@@ -73,7 +73,7 @@ The editor uses the LSH System Config schema to validate the JSON, rejects
 unknown properties, checks that LSH actor targets reference configured devices,
 and previews the exact MQTT subscriptions generated from the current paths and
 device list. Choose **Import Stack Config** and select the launcher's
-`generated/lsh-stack-config.json` (`lsh-stack-config/v2`). Review the controller list,
+`generated/lsh-stack-config.json` (`lsh-stack-config/v3`). Review the controller list,
 MQTT paths, codec, context stores and keys, prefix, timing in seconds, and QoS.
 A click timeout of `250ms` appears as `0.25`. Choose **Apply import** or **Discard**.
 Invalid files leave the current form unchanged. **Done** saves the form, including
@@ -82,7 +82,7 @@ the subscription policy. The broker and credentials stay in the MQTT nodes.
 ## Minimal Example
 
 Copy this JSON into **System Config**. Button 1 on `c1` controls every
-actuator on `j1`, so `actuators` is empty. The non-LSH target
+actuator on `j1` using `"actuators": "all"`. The non-LSH target
 `zigbee_table_lamp` produces an intent on output 2. Replace the sample
 IDs with the ones your controller reports.
 
@@ -97,8 +97,7 @@ IDs with the ones your controller reports.
           "actors": [
             {
               "name": "j1",
-              "allActuators": true,
-              "actuators": []
+              "actuators": "all"
             }
           ],
           "otherActors": ["zigbee_table_lamp"]
@@ -150,7 +149,6 @@ Example with a partial LSH target and one external actor:
   "actors": [
     {
       "name": "kitchen-board",
-      "allActuators": false,
       "actuators": [1, 2, 3]
     }
   ],
@@ -165,14 +163,15 @@ Example with a partial LSH target and one external actor:
 Rules:
 
 - `name` must match a configured `devices[].name` exactly.
-- `allActuators: true` targets the whole device and must use `actuators: []`.
-- `allActuators: false` targets only listed actuator IDs and requires a
-  non-empty `actuators` array.
+- `actuators` is required. Use `"all"` for every output on the device,
+  including outputs protected from a local general shutdown. Use a non-empty
+  array of distinct numeric IDs to select specific outputs, for example `[1, 3]`.
+- List each LSH device once per button action.
 
-Before a distributed click is confirmed, the node checks that each targeted LSH
-device has an authoritative actuator snapshot. If a target is reachable but
-state is missing, the click fails cleanly instead of choosing a toggle direction
-from incomplete information.
+A long press toggles the group using the current states. A super-long press
+turns the selected outputs off. A partial selection needs a current snapshot
+so the other outputs keep their state. The coordinator checks the targets
+again at confirmation.
 
 ## Other Actors
 
@@ -211,6 +210,14 @@ When a new inline config is valid:
 When the inline JSON is invalid, deployment stops with a clear configuration
 error. Fix the JSON in the editor and deploy again.
 
+### Choosing an external ID
+
+Use a simple ID such as `living_room` in both nodes. Use ASCII letters, digits
+and underscores. Hyphens are allowed after the first character. The names
+`constructor`, `prototype` and `__proto__` are reserved. If `msg.topic` contains
+an MQTT path or a display name, choose a fixed ID or put the ID in another
+message property before passing it to LSH External State.
+
 ## Context Exports
 
 Context exports are optional. Enable them when you want dashboards, debug flows,
@@ -228,6 +235,13 @@ or observability.
 For normal production flows, it is fine to leave internal state and effective
 config exports disabled and keep only topic export enabled if you use dynamic
 subscriptions.
+
+Use simple IDs separated by dots for keys and prefixes. For example, `lsh.state`
+and `lsh.topics` can coexist. An export to `lsh` would overwrite both. Use a
+separate branch for external actors, for example `lsh.external`.
+When an action names `desk`, the helper owns `lsh.external.desk` in the
+selected store. Exports can use `lsh.external.summary` in that store or the
+same key in a different store.
 
 ### Context Scope Choices
 
@@ -449,7 +463,7 @@ When **Require Known LSH State** is enabled and an external state arrives before
 `lsh-logic` has exported an authoritative actuator snapshot, the helper does
 not drop it immediately. It keeps the latest state per `deviceId/actuatorId` and
 retries until **Context Ready Wait** expires. The default wait is `5000` ms. Set
-it to `0` if you prefer the older fail-fast behavior.
+it to `0` to drop the state immediately when the snapshot is unavailable.
 
 ### Multiple Actuator Sync Helpers
 

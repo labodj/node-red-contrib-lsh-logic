@@ -21,11 +21,13 @@ import type {
   SystemConfig,
 } from "labo-smart-home-coordinator";
 
-import { normalizeNodeConfig, parseSystemConfigJson } from "./lsh-logic.config";
+import { normalizeNodeConfig } from "./lsh-logic.config";
 import { getNodeContext } from "./node-red-runtime";
 import { NodeOutput } from "./types";
 import type { ContextStore, StatusShape } from "./node-red-runtime";
 import type { LshLogicNodeDef } from "./types";
+
+export { NodeOutput };
 
 type OutputMap = Partial<Record<NodeOutput, NodeMessage | NodeMessage[]>>;
 
@@ -43,14 +45,6 @@ type TopicExport = {
 };
 
 const NODE_OUTPUT_COUNT = 5;
-
-const Output = {
-  Lsh: NodeOutput.LshCommands,
-  OtherActors: NodeOutput.OtherActorCommands,
-  Alerts: NodeOutput.Alerts,
-  Configuration: NodeOutput.Configuration,
-  Debug: NodeOutput.Debug,
-} as const;
 
 const STATUS_BY_COORDINATOR_STATUS: Record<CoordinatorStatus, StatusShape> = {
   stopped: { fill: "grey", shape: "ring", text: "Stopped" },
@@ -90,10 +84,11 @@ export class LshLogicNode {
   ) {
     this.flowsStarted = !events;
     this.node = node;
-    this.config = normalizeNodeConfig(config);
+    const { systemConfig, ...settings } = normalizeNodeConfig(config);
+    this.config = settings;
     this.coordinator = new LaboSmartHomeCoordinator({
       ...this.config,
-      systemConfig: parseSystemConfigJson(this.config.systemConfigJson),
+      systemConfig,
       otherActorStateReader: this.getContext(this.config.otherActorsContext),
     });
 
@@ -270,8 +265,12 @@ export class LshLogicNode {
     }
 
     const allTopics = Object.keys(subscriptions).sort();
-    const lshTopics = allTopics.filter((topic) => topic.startsWith(this.config.lshBasePath));
-    const homieTopics = allTopics.filter((topic) => topic.startsWith(this.config.homieBasePath));
+    // A shared base path is valid. Only Homie subscribes to the lifecycle channel.
+    const lshTopics: string[] = [];
+    const homieTopics: string[] = [];
+    for (const topic of allTopics) {
+      (topic.endsWith("/$state") ? homieTopics : lshTopics).push(topic);
+    }
     const subscriptionSnapshot = allTopics.reduce<CoordinatorSubscriptionMap>((snapshot, topic) => {
       const entry = subscriptions[topic];
       if (entry) snapshot[topic] = { ...entry };
@@ -352,4 +351,4 @@ const nodeRedModule = function (RED: NodeAPI) {
   RED.nodes.registerType("lsh-logic", LshLogicNodeWrapper);
 };
 
-module.exports = Object.assign(nodeRedModule, { LshLogicNode, NodeOutput, Output });
+module.exports = Object.assign(nodeRedModule, { LshLogicNode, NodeOutput });

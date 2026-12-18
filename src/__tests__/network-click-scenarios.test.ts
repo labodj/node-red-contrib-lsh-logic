@@ -62,7 +62,7 @@ describe.each(["json", "msgpack"] as const)("isolated network clicks (%s)", (pro
     node = createMockNode();
     const action = {
       id: 1,
-      actors: [{ name: "target", allActuators: true, actuators: [] }],
+      actors: [{ name: "target", actuators: "all" }],
       otherActors: [],
     };
     instance = new LshLogicNode(node as unknown as Node, {

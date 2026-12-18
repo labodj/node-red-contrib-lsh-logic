@@ -10,19 +10,15 @@
 import { normalizeCoordinatorOptions } from "labo-smart-home-coordinator";
 import type { SystemConfig } from "labo-smart-home-coordinator";
 
+import {
+  isContextId,
+  normalizeContextName,
+  normalizeContextPath,
+  normalizeRequiredString,
+} from "./node-red-runtime";
 import type { LshLogicNodeDef } from "./types";
 
 type OptionalContextName = LshLogicNodeDef["exposeStateContext"];
-type RequiredContextName = LshLogicNodeDef["otherActorsContext"];
-
-const normalizeRequiredString = (value: string, fieldName: string): string => {
-  const normalized = String(value ?? "").trim();
-  if (normalized.length === 0) {
-    throw new Error(`${fieldName} cannot be empty.`);
-  }
-  return normalized;
-};
-
 const normalizeOptionalContextName = (value: unknown, fieldName: string): OptionalContextName => {
   if (value === "none" || value === "flow" || value === "global") {
     return value;
@@ -30,29 +26,15 @@ const normalizeOptionalContextName = (value: unknown, fieldName: string): Option
   throw new Error(`${fieldName} must be none, flow or global.`);
 };
 
-const normalizeRequiredContextName = (value: unknown, fieldName: string): RequiredContextName => {
-  if (value === "flow" || value === "global") {
-    return value;
-  }
-  throw new Error(`${fieldName} must be flow or global.`);
-};
-
-const normalizeContextKey = (
-  value: string,
-  fieldName: string,
-  contextName: OptionalContextName,
-): string => {
-  const normalized = String(value ?? "").trim();
-  if (contextName !== "none" && normalized.length === 0) {
-    throw new Error(`${fieldName} cannot be empty when its context export is enabled.`);
-  }
-  return normalized;
-};
+const normalizeContextKey = (value: string, field: string, scope: OptionalContextName): string =>
+  scope === "none" ? String(value ?? "").trim() : normalizeContextPath(value, field);
 
 /**
  * Normalizes the Node-RED configuration object saved by the editor.
  */
-export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef => {
+export const normalizeNodeConfig = (
+  config: LshLogicNodeDef,
+): LshLogicNodeDef & { systemConfig: SystemConfig } => {
   const coordinatorOptions = normalizeCoordinatorOptions({
     homieBasePath: config.homieBasePath,
     lshBasePath: config.lshBasePath,
@@ -76,7 +58,7 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
     config.exposeConfigContext,
     "Config Context",
   );
-  const otherActorsContext = normalizeRequiredContextName(
+  const otherActorsContext = normalizeContextName(
     config.otherActorsContext,
     "Other Actors Context",
   );
@@ -88,6 +70,10 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
     exportTopics,
     exposeConfigContext,
     otherActorsContext,
+    otherDevicesPrefix: normalizeContextPath(
+      coordinatorOptions.otherDevicesPrefix,
+      "External State Prefix",
+    ),
     systemConfigJson: normalizeRequiredString(config.systemConfigJson, "System Config JSON"),
     exposeStateKey: normalizeContextKey(
       config.exposeStateKey,
@@ -105,6 +91,12 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
   // Node-RED stores the latest value at each destination. A collision would
   // silently replace the settings or subscriptions as soon as state changes.
   const destinations = new Map<string, string>();
+  const systemConfig = parseSystemConfigJson(normalized.systemConfigJson, (name) => {
+    destinations.set(
+      `${otherActorsContext}.${normalized.otherDevicesPrefix}.${name}`,
+      "External State",
+    );
+  });
   for (const [scope, field] of [
     [exposeStateContext, "exposeStateKey"],
     [exportTopics, "exportTopicsKey"],
@@ -112,22 +104,43 @@ export const normalizeNodeConfig = (config: LshLogicNodeDef): LshLogicNodeDef =>
   ] as const) {
     if (scope === "none") continue;
     const destination = scope + "." + normalized[field];
-    const previous = destinations.get(destination);
-    if (previous)
-      throw new Error(`${previous} and ${field} both write ${destination}. Choose distinct keys.`);
+    for (const [other, previous] of destinations) {
+      if (
+        destination === other ||
+        destination.startsWith(other + ".") ||
+        other.startsWith(destination + ".")
+      ) {
+        throw new Error(
+          `${previous} and ${field} overlap at ${other} and ${destination}. Choose separate keys.`,
+        );
+      }
+    }
     destinations.set(destination, field);
   }
-  return normalized;
+  return { ...normalized, systemConfig };
 };
 
 /**
  * Parses the inline JSON edited in Node-RED.
  */
-export const parseSystemConfigJson = (jsonText: string): SystemConfig => {
+export const parseSystemConfigJson = (
+  jsonText: string,
+  onExternalActor?: (name: string) => void,
+): SystemConfig => {
   try {
-    return JSON.parse(jsonText) as SystemConfig;
+    return JSON.parse(jsonText, (key, value: unknown) => {
+      // Only the adapter needs an external name to fit a context path segment.
+      if (key === "otherActors" && Array.isArray(value)) {
+        for (const name of value) {
+          if (typeof name !== "string" || !isContextId(name))
+            throw new Error(`Invalid otherActors name '${name}'. Use an ID such as living_room.`);
+          onExternalActor?.(name);
+        }
+      }
+      return value;
+    }) as SystemConfig;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`System Config JSON is not valid JSON: ${message}`, { cause: error });
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error(`System Config JSON is not valid JSON: ${error.message}`, { cause: error });
   }
 };

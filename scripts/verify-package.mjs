@@ -124,7 +124,10 @@ const main = async () => {
           const register = require("node-red-contrib-lsh-logic");
           if (typeof register !== "function") throw new Error("missing Node-RED register export");
           if (typeof register.LshLogicNode !== "function") throw new Error("missing runtime export");
-          if (!register.Output || register.Output.Lsh !== 0) throw new Error("missing Output enum export");
+          const ports = ["LshCommands", "OtherActorCommands", "Alerts", "Configuration", "Debug"];
+          if (ports.some((name, index) => register.NodeOutput?.[name] !== index)) {
+            throw new Error("unexpected NodeOutput port mapping");
+          }
           const syncRegister = require("node-red-contrib-lsh-logic/dist/lsh-actuator-sync.js");
           if (typeof syncRegister !== "function") throw new Error("missing sync register export");
           if (typeof syncRegister.LshActuatorSyncNode !== "function") throw new Error("missing sync runtime export");

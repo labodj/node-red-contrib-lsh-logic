@@ -8,13 +8,20 @@
       const numericValue = Number(value);
       return Number.isFinite(numericValue * 1000) && numericValue > 0;
     };
+    // Keep exact millisecond sums at the startup limit, including text from form fields.
+    const timerMs = (value) => {
+      const seconds = Number(value);
+      const ms = seconds * 1000;
+      const whole = Math.round(ms);
+      return whole / 1000 === seconds ? whole : ms;
+    };
     const validateTimer = (value) => {
-      const ms = Number(value) * 1000;
+      const ms = timerMs(value);
       return ms >= 1 && ms <= MAX_TIMER_MS;
     };
 
     const fitsStartup = (replay, ping) =>
-      STARTUP_BOOT_DELAY_MS + replay * 1000 + ping * 1000 <= MAX_TIMER_MS;
+      STARTUP_BOOT_DELAY_MS + timerMs(replay) + timerMs(ping) <= MAX_TIMER_MS;
 
     // Node-RED passes the saved node to validators, even while a related field
     // is being edited. Only the open dialog may supply unsaved values.
@@ -27,7 +34,14 @@
         return validateTimer(value) && (delay === undefined || fitsStartup(value, delay));
       };
 
-    const validateRequiredTrimmed = (value) => String(value || "").trim().length > 0;
+    const isContextId = (name) =>
+      /^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(name) &&
+      !["__proto__", "constructor", "prototype"].includes(name);
+    const validContextPath = (value) =>
+      String(value ?? "")
+        .trim()
+        .split(".")
+        .every(isContextId);
 
     const utf8 = new TextEncoder();
     const fitsTopic = (value) => utf8.encode(value).length <= 65_535;
@@ -62,86 +76,38 @@
         }),
       );
 
+    const topicFields = {
+      homieBasePath: validateHomieBase,
+      lshBasePath: validateTopicBase,
+      serviceTopic: validateConcreteTopic,
+    };
     const topicProblem = (system, paths, rows = topicRows(system, paths)) => {
       const oversized = rows.find(({ topic }) => !fitsTopic(topic));
       if (oversized)
-        return `Shorten ${oversized.field}. A device topic exceeds 65,535 UTF-8 bytes.`;
+        return {
+          field: oversized.field,
+          message: `Shorten ${oversized.field}. A device topic exceeds 65,535 UTF-8 bytes.`,
+        };
       const service = paths.serviceTopic.trim();
       if (
         rows.some(({ topic }) => topic === service) ||
         system.devices.some(({ name }) => paths.lshBasePath.trim() + name + "/IN" === service)
       ) {
-        return "Choose a separate Service Topic. The current one belongs to a device.";
+        return {
+          field: "serviceTopic",
+          message: "Choose a separate Service Topic. The current one belongs to a device.",
+        };
       }
-      return "";
+      return null;
     };
 
-    const LSH_SYSTEM_CONFIG_SCHEMA = Object.freeze({
-      type: "object",
-      required: ["devices"],
-      additionalProperties: false,
-      properties: {
-        devices: {
-          type: "array",
-          minItems: 0,
-          items: {
-            type: "object",
-            required: ["name"],
-            additionalProperties: false,
-            properties: {
-              name: { type: "string", pattern: deviceId.source },
-              longClickButtons: { $ref: "#/$defs/buttonActions" },
-              superLongClickButtons: { $ref: "#/$defs/buttonActions" },
-            },
-          },
-        },
-      },
-      $defs: {
-        buttonActions: {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["id"],
-            additionalProperties: false,
-            properties: {
-              id: { type: "integer", minimum: 1, maximum: 255 },
-              actors: {
-                type: "array",
-                items: {
-                  type: "object",
-                  required: ["name", "allActuators"],
-                  additionalProperties: false,
-                  properties: {
-                    name: { type: "string", pattern: deviceId.source },
-                    allActuators: { type: "boolean" },
-                    actuators: {
-                      type: "array",
-                      items: { type: "integer", minimum: 1, maximum: 255 },
-                      uniqueItems: true,
-                    },
-                  },
-                },
-              },
-              otherActors: {
-                type: "array",
-                items: { type: "string", minLength: 1 },
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const SYSTEM_CONFIG_KEYS = Object.keys(LSH_SYSTEM_CONFIG_SCHEMA.properties);
-    const DEVICE_CONFIG_KEYS = Object.keys(
-      LSH_SYSTEM_CONFIG_SCHEMA.properties.devices.items.properties,
-    );
-    const BUTTON_ACTION_KEYS = Object.keys(
-      LSH_SYSTEM_CONFIG_SCHEMA.$defs.buttonActions.items.properties,
-    );
-    const ACTOR_KEYS = Object.keys(
-      LSH_SYSTEM_CONFIG_SCHEMA.$defs.buttonActions.items.properties.actors.items.properties,
-    );
+    // The coordinator owns the schema. These names support immediate editor feedback.
+    const SYSTEM_CONFIG_KEYS = ["devices"];
+    const DEVICE_CONFIG_KEYS = ["name", "longClickButtons", "superLongClickButtons"];
+    const BUTTON_ACTION_KEYS = ["id", "actors", "otherActors"];
+    const ACTOR_KEYS = ["name", "actuators"];
+    const deviceCount = ({ devices }) =>
+      devices.length + (devices.length === 1 ? " device" : " devices");
 
     const SYSTEM_CONFIG_COMPLETIONS = [
       {
@@ -162,7 +128,7 @@
       },
       {
         caption: "actor",
-        value: '{\n  "name": "",\n  "allActuators": true,\n  "actuators": []\n}',
+        value: '{\n  "name": "",\n  "actuators": [1]\n}',
         meta: "LSH schema",
       },
     ];
@@ -170,8 +136,9 @@
     const parseSystemConfigForEditor = (value) => {
       try {
         const parsed = JSON.parse(String(value || ""));
-        const errors = validateSystemConfigShape(parsed);
-        return { parsed, errors, valid: errors.length === 0 };
+        const externalIds = new Set();
+        const errors = validateSystemConfigShape(parsed, externalIds);
+        return { parsed, errors, externalIds, valid: errors.length === 0 };
       } catch (error) {
         return {
           parsed: null,
@@ -216,15 +183,13 @@
         errors.push(`${path}.name must reference a configured LSH device.`);
       }
 
-      if (typeof actor.allActuators !== "boolean") {
-        errors.push(`${path}.allActuators must be true or false.`);
-      }
-      if (actor.actuators !== undefined && !Array.isArray(actor.actuators)) {
-        errors.push(`${path}.actuators must be an array.`);
+      const { actuators } = actor;
+      if (actuators === "all") return;
+      if (!Array.isArray(actuators) || actuators.length === 0) {
+        errors.push(`${path}.actuators must be "all" or a non-empty array of actuator IDs.`);
         return;
       }
 
-      const actuators = Array.isArray(actor.actuators) ? actor.actuators : [];
       const seenActuatorIds = new Set();
       actuators.forEach((actuatorId, index) => {
         validatePositiveInteger(actuatorId, `${path}.actuators[${index}]`, errors);
@@ -235,17 +200,9 @@
           seenActuatorIds.add(actuatorId);
         }
       });
-      if (actor.allActuators === true && actuators.length !== 0) {
-        errors.push(`${path}.actuators must be empty when allActuators is true.`);
-      }
-      if (actor.allActuators === false && actuators.length === 0) {
-        errors.push(
-          `${path}.actuators must list at least one actuator when allActuators is false.`,
-        );
-      }
     };
 
-    const validateButtonActions = (actions, path, deviceNames, errors) => {
+    const validateButtonActions = (actions, path, deviceNames, errors, externalIds) => {
       if (actions === undefined) {
         return;
       }
@@ -293,8 +250,10 @@
         if (Array.isArray(action.otherActors)) {
           const seenOtherActors = new Set();
           action.otherActors.forEach((actorName, actorIndex) => {
-            if (typeof actorName !== "string" || actorName.trim().length === 0) {
-              errors.push(`${actionPath}.otherActors[${actorIndex}] must be a non-empty string.`);
+            if (typeof actorName !== "string" || !isContextId(actorName)) {
+              errors.push(
+                `${actionPath}.otherActors[${actorIndex}] must be a simple ID such as living_room.`,
+              );
               return;
             }
             if (seenOtherActors.has(actorName)) {
@@ -303,6 +262,7 @@
               );
             }
             seenOtherActors.add(actorName);
+            externalIds.add(actorName);
           });
         }
 
@@ -314,7 +274,7 @@
       });
     };
 
-    const validateSystemConfigShape = (parsed) => {
+    const validateSystemConfigShape = (parsed, externalIds) => {
       const errors = [];
       if (!isPlainObject(parsed)) {
         return ["System Config must be a JSON object."];
@@ -353,12 +313,14 @@
           `$.devices[${index}].longClickButtons`,
           deviceNames,
           errors,
+          externalIds,
         );
         validateButtonActions(
           device.superLongClickButtons,
           `$.devices[${index}].superLongClickButtons`,
           deviceNames,
           errors,
+          externalIds,
         );
       });
 
@@ -372,16 +334,38 @@
       ["exposeConfigContext", "exposeConfigKey", "Config Key"],
     ];
 
-    const contextConflict = (read, onlyKey) => {
+    const contextConflict = (
+      read,
+      onlyKey,
+      result = parseSystemConfigForEditor(read("systemConfigJson")),
+    ) => {
       const destinations = new Map();
+      const store = read("otherActorsContext");
+      const prefix = String(read("otherDevicesPrefix") ?? "").trim();
+      if (store && prefix && result.valid) {
+        for (const id of result.externalIds) {
+          destinations.set(`${store}.${prefix}.${id}`, {
+            key: "otherDevicesPrefix",
+            label: "External State",
+          });
+        }
+      }
       for (const [field, key, label] of contextExports) {
         const scope = read(field);
         const name = String(read(key) ?? "").trim();
         if (!scope || scope === "none" || !name) continue;
         const destination = scope + "." + name;
-        const previous = destinations.get(destination);
-        if (previous && (!onlyKey || onlyKey === previous.key || onlyKey === key))
-          return `${previous.label} and ${label} both write ${destination}. Choose distinct keys.`;
+        if (!validContextPath(name) && (!onlyKey || onlyKey === key))
+          return `${label} must use simple names separated by dots, e.g. lsh.state.`;
+        for (const [other, previous] of destinations) {
+          if (onlyKey && onlyKey !== previous.key && onlyKey !== key) continue;
+          if (
+            destination === other ||
+            destination.startsWith(other + ".") ||
+            other.startsWith(destination + ".")
+          )
+            return `${previous.label} and ${label} overlap at ${other} and ${destination}. Choose separate keys.`;
+        }
         destinations.set(destination, { key, label });
       }
       return "";
@@ -391,7 +375,7 @@
       function (value) {
         if (readField(this, field) === "none") return true;
         const read = (name) => (name === key ? value : readField(this, name));
-        return validateRequiredTrimmed(value) && !contextConflict(read, key);
+        return validContextPath(value) && !contextConflict(read, key);
       };
 
     // Generated times are seconds. Also accept the duration units from TOML.
@@ -407,8 +391,8 @@
     // Only the Apply button may replace the active values. One owner per setting
     // also prevents a partial import from inheriting unrelated values in this dialog.
     const prepareImport = (stack) => {
-      if (stack?.schema !== "lsh-stack-config/v2") {
-        throw new Error("Choose a generated lsh-stack-config/v2 file.");
+      if (stack?.schema !== "lsh-stack-config/v3") {
+        throw new Error("Choose a generated lsh-stack-config/v3 file.");
       }
       const { options, systemConfig } = stack.coordinator ?? {};
       const logic = stack.nodeRed?.lshLogic;
@@ -425,7 +409,7 @@
         homieBasePath: validateHomieBase,
         lshBasePath: validateTopicBase,
         serviceTopic: validateConcreteTopic,
-        otherDevicesPrefix: validateRequiredTrimmed,
+        otherDevicesPrefix: validContextPath,
       })) {
         const value = options[field];
         if (typeof value !== "string" || !validate(value)) invalid(field);
@@ -459,7 +443,7 @@
           values[key] = value.trim();
         }
       }
-      const conflict = contextConflict((key) => values[key]);
+      const conflict = contextConflict((key) => values[key], undefined, result);
       if (conflict) throw new Error(conflict);
       const policy = options.subscriptionQos;
       if (!isPlainObject(policy)) invalid("subscriptionQos");
@@ -468,7 +452,7 @@
           invalid("subscriptionQos." + key);
       }
       const problem = topicProblem(result.parsed, values);
-      if (problem) throw new Error(problem);
+      if (problem) throw new Error(problem.message);
       return { values, policy, system: result.parsed };
     };
 
@@ -504,16 +488,15 @@
       lshBasePath: read("lshBasePath"),
       serviceTopic: read("serviceTopic"),
     });
-    const validateSystemConfigJson = function (value) {
-      const result = parseSystemConfigForEditor(value);
-      if (!result.valid) return false;
-      const paths = editorPaths((field) => readField(this, field));
-      // Individual fields have their own validators, including while a node is being created.
-      return (
-        !Object.values(paths).every((path) => typeof path === "string") ||
-        !topicProblem(result.parsed, paths)
-      );
-    };
+    const validateSystemConfigJson = (value) => parseSystemConfigForEditor(value).valid;
+    const validateTopic = (field) =>
+      function (value) {
+        if (!topicFields[field](value)) return false;
+        const paths = editorPaths((key) => (key === field ? value : readField(this, key)));
+        if (!Object.values(paths).every((path) => typeof path === "string")) return true;
+        const result = parseSystemConfigForEditor(readField(this, "systemConfigJson"));
+        return !result.valid || topicProblem(result.parsed, paths)?.field !== field;
+      };
 
     const SYSTEM_CONFIG_EDITOR_HEIGHT = 260;
 
@@ -568,12 +551,16 @@
       defaults: {
         name: { value: "" },
         // MQTT Path Settings
-        homieBasePath: { value: "homie/5/", required: true, validate: validateHomieBase },
-        lshBasePath: { value: "LSH/", required: true, validate: validateTopicBase },
+        homieBasePath: {
+          value: "homie/5/",
+          required: true,
+          validate: validateTopic("homieBasePath"),
+        },
+        lshBasePath: { value: "LSH/", required: true, validate: validateTopic("lshBasePath") },
         serviceTopic: {
           value: "LSH/Node-RED/SRV",
           required: true,
-          validate: validateConcreteTopic,
+          validate: validateTopic("serviceTopic"),
         },
         protocol: { value: "json", required: true },
         subscriptionQos: { value: {} },
@@ -581,7 +568,7 @@
         otherDevicesPrefix: {
           value: "other_devices",
           required: true,
-          validate: validateRequiredTrimmed,
+          validate: contextKeyValidator("otherActorsContext", "otherDevicesPrefix"),
         },
         // Inline Config
         systemConfigJson: {
@@ -675,29 +662,41 @@
           const $tbody = $("#node-input-topicPreview tbody");
           const $summary = $("#node-input-topicPreviewSummary");
           $tbody.empty();
-
+          for (const field of Object.keys(topicFields)) {
+            $("#node-input-" + field + "Validation")
+              .text("")
+              .hide();
+          }
           if (!result.valid) {
             $summary.text("Fix the System Config JSON to preview exact MQTT subscriptions.");
             return;
           }
 
           const paths = editorPaths(current);
-          if (!validateHomieBase(paths.homieBasePath) || !validateTopicBase(paths.lshBasePath)) {
-            $summary.text("Check both base paths. For Homie use a domain followed by /5/.");
-            return;
+          const invalid = Object.keys(topicFields).find((key) => !topicFields[key](paths[key]));
+          if (invalid) {
+            const message = {
+              homieBasePath: "Use one domain followed by /5/, for example homie/5/.",
+              lshBasePath: "Use an MQTT prefix ending with /, for example LSH/.",
+              serviceTopic: "Use a concrete MQTT topic without wildcards or a trailing slash.",
+            }[invalid];
+            $("#node-input-" + invalid + "Validation")
+              .text(message)
+              .show();
+            $summary.text(message);
+            return message;
           }
-          const rows = topicRows(result.parsed, paths).sort((a, b) =>
-            a.topic.localeCompare(b.topic),
-          );
+          const rows = topicRows(result.parsed, paths);
           const problem = topicProblem(result.parsed, paths, rows);
           if (problem) {
-            $summary.text(problem);
-            return;
+            $("#node-input-" + problem.field + "Validation")
+              .text(problem.message)
+              .show();
+            $summary.text(problem.message);
+            return problem.message;
           }
-          $summary.text(
-            `${rows.length} exact subscriptions for ${result.parsed.devices.length} devices.`,
-          );
-          for (const row of rows) {
+          $summary.text(`${rows.length} exact subscriptions for ${deviceCount(result.parsed)}.`);
+          for (const row of rows.sort((a, b) => a.topic.localeCompare(b.topic))) {
             $("<tr>")
               .append($("<td>").text(row.topic))
               .append($("<td>").text(subscriptionQos[row.key] ?? row.defaultQos))
@@ -713,7 +712,7 @@
             $message
               .removeClass("lsh-validation-error")
               .addClass("lsh-validation-ok")
-              .text(`Valid LSH System Config (${result.parsed.devices.length} devices).`);
+              .text(`Valid LSH System Config (${deviceCount(result.parsed)}).`);
             return;
           }
 
@@ -725,8 +724,9 @@
 
         const refreshSystemConfigTools = () => {
           const result = parseSystemConfigForEditor(getSystemConfigText());
-          renderValidation(result);
-          renderTopicPreview(result);
+          const problem = renderTopicPreview(result);
+          showContextConflict(result);
+          renderValidation(problem ? { valid: false, errors: [problem] } : result);
         };
 
         const configureSystemConfigEditor = (editor) => {
@@ -808,33 +808,39 @@
             .text(overflow ? startupError : "")
             .toggle(overflow);
         };
-        $("#node-input-initialStateTimeout, #node-input-pingTimeout").on(
-          "change input",
-          showStartupError,
-        );
+        // Node-RED refreshes dependent fields on change. Touch edits and paste
+        // can deliver just input until focus moves.
+        const validateOnInput = function () {
+          $(this).trigger("change");
+        };
+        $("#node-input-initialStateTimeout, #node-input-pingTimeout")
+          .on("change", showStartupError)
+          .on("input", validateOnInput);
         showStartupError();
-        const showContextConflict = () => {
-          const conflict = contextConflict(current);
+        const showContextConflict = (result) => {
+          const conflict = contextConflict(current, undefined, result);
           $("#node-input-contextValidation").text(conflict).toggle(Boolean(conflict));
         };
-        for (const [field, key] of contextExports) {
+        for (const [field, key] of [
+          ...contextExports,
+          ["otherActorsContext", "otherDevicesPrefix"],
+        ]) {
           $("#node-input-" + field).on("change", () => {
             refreshConditionalFields();
             $("#node-input-" + key).trigger("change");
-            showContextConflict();
           });
-          $("#node-input-" + key).on("change input", showContextConflict);
+          $("#node-input-" + key)
+            .on("change", () => showContextConflict())
+            .on("input", validateOnInput);
         }
-        showContextConflict();
 
         $("#node-input-protocol").on("change", refreshConditionalFields);
         $("details.lsh-config-section").on("toggle", () => {
           scheduleSystemConfigEditorResize(node);
         });
-        $("#node-input-homieBasePath, #node-input-lshBasePath, #node-input-serviceTopic").on(
-          "change keyup",
-          refreshSystemConfigTools,
-        );
+        $("#node-input-homieBasePath, #node-input-lshBasePath, #node-input-serviceTopic")
+          .on("change", refreshSystemConfigTools)
+          .on("input", validateOnInput);
         $("#node-input-formatSystemConfig").on("click", () => {
           const result = parseSystemConfigForEditor(getSystemConfigText());
           if (result.valid) {
@@ -1165,21 +1171,39 @@
     </div>
     <div class="form-row">
       <label for="node-input-homieBasePath">Homie Base Path</label>
-      <input type="text" id="node-input-homieBasePath" placeholder="e.g., homie/5/" />
+      <input
+        type="text"
+        id="node-input-homieBasePath"
+        placeholder="e.g., homie/5/"
+        aria-describedby="node-input-homieBasePathValidation"
+      />
+      <div id="node-input-homieBasePathValidation" class="lsh-validation-error" role="alert"></div>
       <span class="lsh-form-tip"
         >Use one domain and version 5, for example <code>homie/5/</code>.</span
       >
     </div>
     <div class="form-row">
       <label for="node-input-lshBasePath">LSH Base Path</label>
-      <input type="text" id="node-input-lshBasePath" placeholder="e.g., LSH/" />
+      <input
+        type="text"
+        id="node-input-lshBasePath"
+        placeholder="e.g., LSH/"
+        aria-describedby="node-input-lshBasePathValidation"
+      />
+      <div id="node-input-lshBasePathValidation" class="lsh-validation-error" role="alert"></div>
       <span class="lsh-form-tip"
         >Use the same prefix as the Bridge, including the trailing slash.</span
       >
     </div>
     <div class="form-row">
       <label for="node-input-serviceTopic">Service Topic</label>
-      <input type="text" id="node-input-serviceTopic" placeholder="e.g., LSH/Node-RED/SRV" />
+      <input
+        type="text"
+        id="node-input-serviceTopic"
+        placeholder="e.g., LSH/Node-RED/SRV"
+        aria-describedby="node-input-serviceTopicValidation"
+      />
+      <div id="node-input-serviceTopicValidation" class="lsh-validation-error" role="alert"></div>
       <span class="lsh-form-tip"
         >The Bridge listens here for <code>PING</code> and <code>BOOT</code>. Use the exact
         topic.</span
@@ -1469,7 +1493,7 @@
   <p>
     The editor validates the JSON against the LSH System Config schema, offers schema-aware
     completions/snippets, previews exact MQTT topics, and can import the generated
-    <code>lsh-stack-config/v2</code> export. Review the paths, contexts, QoS and times in seconds
+    <code>lsh-stack-config/v3</code> export. Review the paths, contexts, QoS and times in seconds
     before choosing Apply import.
   </p>
   <pre><code>{
@@ -1482,8 +1506,7 @@
           "actors": [
             {
               "name": "j1",
-              "allActuators": true,
-              "actuators": []
+              "actuators": "all"
             }
           ],
           "otherActors": ["zigbee_table_lamp"]
@@ -1497,8 +1520,11 @@
 }</code></pre>
   <p>
     Device names must match MQTT device IDs exactly. Button action targets under
-    <code>actors</code> must reference configured LSH devices. Targets under
-    <code>otherActors</code> are emitted on output 2 for your own flows.
+    <code>actors</code> must reference configured LSH devices. Each device requires
+    <code>actuators</code>. List its numeric IDs once, for example <code>[2, 5]</code>. Use
+    <code>"all"</code> for every output, including outputs protected from a local shutdown. For an
+    external action alone, omit <code>actors</code>. Targets under <code>otherActors</code> are
+    emitted on output 2 for your own flows.
   </p>
 
   <h3>Node Settings</h3>
@@ -1535,8 +1561,9 @@
   </p>
   <p>
     <b>Read External Actor State</b> cannot be disabled because it is a read location, not an
-    export. If the System Config has no <code>otherActors</code>, the selected context is simply
-    unused.
+    export. Use simple external IDs such as <code>living_room</code> in both nodes. Use separate
+    paths such as <code>lsh.state</code> and <code>lsh.config</code> for exports. If the System
+    Config has no <code>otherActors</code>, the selected context is simply unused.
   </p>
 
   <h3>Multiple LSH Logic Nodes</h3>

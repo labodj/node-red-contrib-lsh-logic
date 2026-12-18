@@ -37,7 +37,7 @@ export const defaultNodeConfig: LshLogicNodeDef = {
         longClickButtons: [
           {
             id: 1,
-            actors: [{ name: "target", allActuators: true, actuators: [] }],
+            actors: [{ name: "target", actuators: "all" }],
             otherActors: ["zigbee_table_lamp"],
           },
         ],

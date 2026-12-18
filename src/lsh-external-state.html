@@ -1,6 +1,14 @@
 <!-- Node-RED Registration Script -->
 <script type="text/javascript">
   (function () {
+    const isContextId = (name) =>
+      /^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(name) &&
+      !["__proto__", "constructor", "prototype"].includes(name);
+    const validContextPath = (value) =>
+      String(value ?? "")
+        .trim()
+        .split(".")
+        .every(isContextId);
     const validateRequiredTrimmed = (value) => String(value || "").trim().length > 0;
     const validateNonNegativeNumber = (value) => {
       const numericValue = Number(value);
@@ -12,11 +20,14 @@
     };
 
     function validateManualPrefix(value) {
-      return selectedValue(this, "prefixSource") !== "manual" || validateRequiredTrimmed(value);
+      return selectedValue(this, "prefixSource") !== "manual" || validContextPath(value);
     }
 
     function validateFixedActorName(value) {
-      return selectedValue(this, "actorNameSource") !== "config" || validateRequiredTrimmed(value);
+      return (
+        selectedValue(this, "actorNameSource") !== "config" ||
+        isContextId(String(value ?? "").trim())
+      );
     }
 
     function validateActorNameProperty(value) {
@@ -32,7 +43,7 @@
         prefixSource: { value: "config", required: true },
         prefix: { value: "other_devices", validate: validateManualPrefix },
         configContext: { value: "global", required: true },
-        configKey: { value: "lsh_config", required: true, validate: validateRequiredTrimmed },
+        configKey: { value: "lsh_config", required: true, validate: validContextPath },
         actorNameSource: { value: "msg", required: true },
         actorName: { value: "", validate: validateFixedActorName },
         actorNameProperty: { value: "topic", validate: validateActorNameProperty },
@@ -325,6 +336,12 @@
     <code>bedside_lamp</code>, this helper writes:
   </p>
   <pre>other_devices.bedside_lamp.state = true</pre>
+  <p>
+    Use the same ID as in <code>otherActors</code>. Use ASCII letters, digits and underscores, with
+    hyphens allowed after the first character. For a topic such as <code>house/lamp/state</code>,
+    choose a fixed ID such as <code>living_room</code> or supply the ID in a separate message
+    property.
+  </p>
 
   <p>
     When metadata is enabled, it also writes <code>updatedAt</code>, <code>sourceTopic</code>,

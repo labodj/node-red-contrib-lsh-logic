@@ -584,3 +584,17 @@ describe("LshExternalStateNode wrapper", () => {
     );
   });
 });
+
+it("rejects ambiguous external IDs before accessing context", () => {
+  expectInvalidConfig(
+    { ...defaultExternalStateConfig, actorNameSource: "config", actorName: "living room" },
+    "Actor Name must be a simple ID such as living_room.",
+  );
+  const node = createMockNode();
+  registerExternalStateNode(node);
+  const send = sendInput(node, { topic: "room.lamp", payload: "ON" });
+  expect(send).not.toHaveBeenCalled();
+  expect(node.warn).toHaveBeenCalledWith(expect.stringContaining("living_room"));
+  expect(node.__context.global.get).not.toHaveBeenCalled();
+  expect(node.__context.global.set).not.toHaveBeenCalled();
+});

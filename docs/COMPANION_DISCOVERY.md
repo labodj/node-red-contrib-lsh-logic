@@ -99,17 +99,11 @@ Full override documentation lives in the separate core package:
 
 [homie-home-assistant-discovery overrides](https://github.com/labodj/homie-home-assistant-discovery/blob/main/docs/OVERRIDES.md)
 
-## Migration Notes
+## Stable Home Assistant identities
 
-If you previously used LSH-specific Home Assistant discovery, preserve history by
-keeping the old Home Assistant object IDs and default entity IDs in the discovery
-node overrides.
+Set the discovery overrides to preserve entity history when changing a name or
+moving a device. Keep these fields stable.
 
-The important fields are:
-
-- device `objectId`, which controls the retained device discovery topic;
-- property `objectId`, which controls `unique_id`;
-- property `defaultEntityId`, which controls the first Home Assistant entity id.
-
-Once the discovery node publishes the same IDs, Home Assistant can keep using
-the existing entity registry entries.
+- Device `objectId` selects the retained device discovery topic.
+- Property `objectId` controls `unique_id`.
+- Property `defaultEntityId` sets the initial Home Assistant entity ID.

@@ -49,17 +49,26 @@ const getValidator = (definition: EditorDefinition, property: string): EditorVal
 
 describe("Node-RED editor HTML", () => {
   it.each([
-    {
-      name: "allows an omitted actuator list when all actuators are selected",
+    ...[
+      { selection: { actuators: "all" }, expected: true },
+      { selection: {}, expected: false },
+      { selection: { actuators: [] }, expected: false },
+      { selection: { actuators: [1, 1] }, expected: false },
+      { selection: { actuators: ["1"] }, expected: false },
+      { selection: { actuators: "all", allActuators: true }, expected: false },
+    ].map(({ selection, expected }) => ({
+      name: JSON.stringify(selection),
       config: {
         devices: [
-          {
-            name: "a",
-            longClickButtons: [{ id: 1, actors: [{ name: "b", allActuators: true }] }],
-          },
+          { name: "a", longClickButtons: [{ id: 1, actors: [{ name: "b", ...selection }] }] },
           { name: "b" },
         ],
       },
+      expected,
+    })),
+    {
+      name: "accepts an external target by itself",
+      config: { devices: [{ name: "a", longClickButtons: [{ id: 1, otherActors: ["lamp"] }] }] },
       expected: true,
     },
     {
@@ -71,7 +80,7 @@ describe("Node-RED editor HTML", () => {
             longClickButtons: [
               {
                 id: 255,
-                actors: [{ name: "b", allActuators: false, actuators: [255] }],
+                actors: [{ name: "b", actuators: [255] }],
               },
             ],
           },
@@ -103,7 +112,7 @@ describe("Node-RED editor HTML", () => {
             longClickButtons: [
               {
                 id: 1,
-                actors: [{ name: "b", allActuators: false, actuators: [256] }],
+                actors: [{ name: "b", actuators: [256] }],
               },
             ],
           },
@@ -169,15 +178,22 @@ describe("Node-RED editor HTML", () => {
   it("checks manually edited service topics against device channels", () => {
     const node = loadEditorDefinition("lsh-logic.html").registrations.get("lsh-logic");
     if (!node) throw new Error("Missing editor");
-    const validate = getValidator(node, "systemConfigJson");
+    const validate = getValidator(node, "serviceTopic");
     const settings = {
       homieBasePath: "homie/5/",
       lshBasePath: "LSH/",
-      serviceTopic: "LSH/hall/IN",
+      systemConfigJson: JSON.stringify({ devices: [{ name: "hall" }] }),
     };
-    const system = JSON.stringify({ devices: [{ name: "hall" }] });
-    expect(validate.call(settings, system)).toBe(false);
-    expect(validate.call({ ...settings, serviceTopic: "LSH/ping" }, system)).toBe(true);
+    for (const topic of ["LSH/hall/IN", "LSH/hall/state", "homie/5/hall/$state"]) {
+      expect(validate.call(settings, topic)).toBe(false);
+    }
+    expect(validate.call(settings, "LSH/ping")).toBe(true);
+    expect(
+      getValidator(node, "systemConfigJson").call(
+        { ...settings, serviceTopic: "LSH/hall/state" },
+        settings.systemConfigJson,
+      ),
+    ).toBe(true);
   });
 
   it("checks both startup delays when editing a node by hand", () => {
@@ -185,6 +201,7 @@ describe("Node-RED editor HTML", () => {
     if (!node) throw new Error("Missing editor");
     const ping = getValidator(node, "pingTimeout");
     const replay = getValidator(node, "initialStateTimeout");
+    expect(replay.call({ pingTimeout: 46_356.092 }, "2101127.055")).toBe(true);
     expect(ping.call({ initialStateTimeout: 2_147_483 }, "0.147")).toBe(true);
     expect(ping.call({ initialStateTimeout: 2_147_483 }, "0.148")).toBe(false);
     expect(replay.call({ pingTimeout: 0.148 }, 2_147_483)).toBe(false);
@@ -273,6 +290,8 @@ const openStackEditor = () => {
     apply: () => event("applyStackConfig/click"),
     discard: () => event("discardStackConfig/click"),
     feedback: () => messages.get("stackConfigFeedback"),
+    refresh: () => event("systemConfigJson/change keyup"),
+    messages,
     save: () => {
       definition.oneditsave.call(node);
       return node;
@@ -384,7 +403,7 @@ describe("Generated stack import", () => {
       ...options
     } = fields;
     return {
-      schema: "lsh-stack-config/v2",
+      schema: "lsh-stack-config/v3",
       coordinator: { systemConfig, options: { subscriptionQos: { state: 0 }, ...options } },
       nodeRed: {
         lshLogic: {
@@ -405,7 +424,7 @@ describe("Generated stack import", () => {
     const before = { ...editor.values };
     const stack = makeStack(settings);
     for (const invalid of [
-      { ...stack, schema: "lsh-stack-config/v1" },
+      { ...stack, schema: "lsh-stack-config/v2" },
       { ...stack, nodeRed: {} },
       makeStack({ ...settings, protocol: undefined }),
     ]) {
@@ -446,6 +465,86 @@ describe("Generated stack import", () => {
       "flow.duplicate",
     );
   });
+
+  it.each([
+    ["lsh", "lsh.topics"],
+    ["lsh.state", "lsh"],
+    ["lsh[0]", "topics"],
+  ])(
+    "stops overlapping or ambiguous paths %s / %s before import",
+    (exposeStateKey, exposeConfigKey) => {
+      const values = {
+        ...settings,
+        exposeStateKey,
+        exposeConfigKey,
+        systemConfigJson: '{"devices":[]}',
+      };
+      const editor = openStackEditor();
+      const before = { ...editor.values };
+      editor.load(makeStack(values));
+      editor.apply();
+      expect(editor.values).toEqual(before);
+      const definition = loadEditorDefinition("lsh-logic.html").registrations.get("lsh-logic")!;
+      expect(getValidator(definition, "exposeStateKey").call(values, exposeStateKey)).toBe(false);
+      expect(() => normalizeNodeConfig(values as unknown as LshLogicNodeDef)).toThrow();
+    },
+  );
+
+  it.each(["lights", "lights.desk", "lights.desk.state"])(
+    "keeps %s from replacing an external actor in the same store",
+    (exposeStateKey) => {
+      const systemConfig = {
+        devices: [{ name: "hall", longClickButtons: [{ id: 1, otherActors: ["desk"] }] }],
+      };
+      const values = {
+        ...settings,
+        exposeStateKey,
+        systemConfigJson: JSON.stringify(systemConfig),
+      };
+      const editor = openStackEditor();
+      editor.load(makeStack({ ...settings, exposeStateKey, systemConfig }));
+      expect(editor.feedback()).toContain("flow.lights.desk");
+      const definition = loadEditorDefinition("lsh-logic.html").registrations.get("lsh-logic")!;
+      const validate = getValidator(definition, "exposeStateKey");
+      expect(validate.call(values, exposeStateKey)).toBe(false);
+      expect(() => normalizeNodeConfig(values as unknown as LshLogicNodeDef)).toThrow(
+        "flow.lights.desk",
+      );
+      for (const valid of [
+        { ...values, otherActorsContext: "global" },
+        { ...values, systemConfigJson: '{"devices":[]}' },
+        { ...values, exposeStateKey: "lights.desk_lamp" },
+      ]) {
+        expect(validate.call(valid, valid.exposeStateKey)).toBe(true);
+        expect(() => normalizeNodeConfig(valid as unknown as LshLogicNodeDef)).not.toThrow();
+      }
+    },
+  );
+
+  it("allows sibling keys", () => {
+    const values = { ...settings, exposeStateKey: "lsh.live", exposeConfigKey: "lsh.config" };
+    const editor = openStackEditor();
+    editor.load(makeStack(values));
+    editor.apply();
+    expect(editor.values.exposeConfigKey).toBe("lsh.config");
+  });
+
+  it.each(["living room", "relay.a", "lamp[0]", "-lamp", "constructor"])(
+    "requires a simple external actor ID for %s in both nodes",
+    (name) => {
+      const json = JSON.stringify({
+        devices: [{ name: "hall", longClickButtons: [{ id: 1, otherActors: [name] }] }],
+      });
+      const definition = loadEditorDefinition("lsh-logic.html").registrations.get("lsh-logic")!;
+      const external =
+        loadEditorDefinition("lsh-external-state.html").registrations.get("lsh-external-state")!;
+      expect(getValidator(definition, "systemConfigJson").call({}, json)).toBe(false);
+      expect(getValidator(external, "actorName").call({ actorNameSource: "config" }, name)).toBe(
+        false,
+      );
+      expect(() => parseSystemConfigJson(json)).toThrow("living_room");
+    },
+  );
 
   it("allows identical keys in different stores and disabled exports", () => {
     const editor = openStackEditor();
@@ -536,4 +635,34 @@ describe("Generated stack import", () => {
     expect(editor.values).toEqual(before);
     expect(editor.save().subscriptionQos).toBeUndefined();
   });
+});
+
+it("moves topic feedback to the conflicting field and clears it on a live edit", () => {
+  const { values, validate, messages, refresh } = openStackEditor();
+  values.systemConfigJson = JSON.stringify({ devices: [{ name: "kitchen" }] });
+  values.serviceTopic = "LSH/kitchen/state";
+  refresh();
+  expect(validate("serviceTopic")).toBe(false);
+  expect(validate("systemConfigJson")).toBe(true);
+  expect(messages.get("serviceTopicValidation")).toMatch(/separate Service Topic/u);
+  expect(messages.get("systemConfigValidation")).not.toContain("Valid LSH");
+  values.lshBasePath = "Lab/";
+  refresh();
+  expect(validate("serviceTopic")).toBe(true);
+  expect(messages.get("serviceTopicValidation")).toBe("");
+  expect(messages.get("systemConfigValidation")).toContain("1 device)");
+});
+
+it("reports the first oversized path in validation order even when previews sort differently", () => {
+  const { values, validate, messages, refresh } = openStackEditor();
+  values.systemConfigJson = JSON.stringify({ devices: [{ name: "kitchen" }] });
+  values.homieBasePath = "a".repeat(65_524) + "/5/";
+  values.lshBasePath = "z".repeat(65_525) + "/";
+  refresh();
+  expect(validate("lshBasePath")).toBe(false);
+  expect(messages.get("lshBasePathValidation")).toContain("65,535");
+  values.lshBasePath = "LSH/";
+  refresh();
+  expect(validate("homieBasePath")).toBe(false);
+  expect(messages.get("homieBasePathValidation")).toContain("65,535");
 });

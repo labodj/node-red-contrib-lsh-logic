@@ -57,7 +57,10 @@ You can also install from your Node-RED user directory:
 npm install node-red-contrib-lsh-logic
 ```
 
-Node.js 18 or newer is required.
+Use [Node.js 24 for a new Node-RED installation](https://nodered.org/docs/faq/node-versions).
+The package itself supports Node.js 18 or newer. Node-RED 5 requires Node.js 22.9 or later.
+If you have a launcher project, [import its disabled flow](https://github.com/labodj/labo-smart-home/blob/main/GETTING_STARTED.md#first-node-red-flow)
+for a new installation. For an existing node, use **Import Stack Config** below.
 
 ## Basic Wiring
 
@@ -107,7 +110,7 @@ Most installations touch two places:
 
 The editor checks the JSON, suggests completions and previews the MQTT topics.
 To update an existing node from a launcher project, choose **Import Stack Config**
-and select `generated/lsh-stack-config.json` (format `lsh-stack-config/v2`).
+and select `generated/lsh-stack-config.json` (format `lsh-stack-config/v3`).
 Check the proposed actions, timeouts and context keys before choosing
 **Apply import** and **Done**. Importing the whole example flow would add
 another coordinator. The editor flags conflicting context keys before applying
@@ -137,8 +140,7 @@ Start with a small config and add actions one at a time:
           "actors": [
             {
               "name": "j1",
-              "allActuators": true,
-              "actuators": []
+              "actuators": "all"
             }
           ],
           "otherActors": ["zigbee_table_lamp"]

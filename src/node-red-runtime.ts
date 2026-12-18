@@ -46,6 +46,19 @@ export const BASIC_TRUE_TEXT_VALUES = ["1", "true", "on", "yes"] as const;
 /** Conservative boolean text values shared by LSH command-facing helpers. */
 export const BASIC_FALSE_TEXT_VALUES = ["0", "false", "off", "no"] as const;
 
+// Keep paths unambiguous in both the memory and file-backed context stores.
+export const isContextId = (value: string): boolean =>
+  /^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/u.test(value) &&
+  !["__proto__", "constructor", "prototype"].includes(value);
+
+export function normalizeContextPath(value: string, field: string): string {
+  const path = normalizeRequiredString(value, field);
+  if (!path.split(".").every(isContextId)) {
+    throw new Error(`${field} must use simple names separated by dots, e.g. lsh.state.`);
+  }
+  return path;
+}
+
 const BASIC_TRUE_VALUE_SET: ReadonlySet<string> = new Set(BASIC_TRUE_TEXT_VALUES);
 const BASIC_FALSE_VALUE_SET: ReadonlySet<string> = new Set(BASIC_FALSE_TEXT_VALUES);
 

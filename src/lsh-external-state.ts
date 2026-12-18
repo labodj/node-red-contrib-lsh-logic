@@ -13,6 +13,8 @@ import {
   clearPendingTimers,
   formatState,
   getNodeContext,
+  isContextId,
+  normalizeContextPath,
   isObjectRecord,
   normalizeBoolean,
   normalizeBooleanState,
@@ -144,11 +146,9 @@ const normalizeConfig = (config: LshExternalStateNodeDef): NormalizedLshExternal
     storeContext: normalizeContextName(config.storeContext, "Store Context"),
     prefixSource,
     prefix:
-      prefixSource === "manual"
-        ? normalizeRequiredString(config.prefix, "External State Prefix")
-        : "",
+      prefixSource === "manual" ? normalizeContextPath(config.prefix, "External State Prefix") : "",
     configContext: normalizeContextName(config.configContext, "Config Context"),
-    configKey: normalizeRequiredString(config.configKey, "Config Context Key"),
+    configKey: normalizeContextPath(config.configKey, "Config Context Key"),
     actorNameSource,
     actorName:
       actorNameSource === "config" ? normalizeRequiredString(config.actorName, "Actor Name") : "",
@@ -171,6 +171,10 @@ const normalizeConfig = (config: LshExternalStateNodeDef): NormalizedLshExternal
     falseValueSet: parseValueSet(config.falseValues, DEFAULT_FALSE_VALUES, caseSensitive),
   };
 
+  if (actorNameSource === "config" && !isContextId(normalized.actorName)) {
+    throw new Error("Actor Name must be a simple ID such as living_room.");
+  }
+
   for (const trueValue of normalized.trueValueSet) {
     if (normalized.falseValueSet.has(trueValue)) {
       throw new Error(`State value '${trueValue}' cannot be both true and false.`);
@@ -189,7 +193,7 @@ const asConfigExport = (value: unknown): ConfigExportLike | undefined => {
   }
 
   const prefix = value.otherDevicesPrefix.trim();
-  return prefix.length > 0 ? { otherDevicesPrefix: prefix } : undefined;
+  return prefix.split(".").every(isContextId) ? { otherDevicesPrefix: prefix } : undefined;
 };
 
 /**
@@ -271,6 +275,10 @@ export class LshExternalStateNode {
         : normalizeOptionalString(this.readMessageProperty(msg, this.config.actorNameProperty));
     if (actorName === undefined || actorName.length === 0) {
       return this.skip("Message must include a non-empty external actor name.", "Missing actor");
+    }
+
+    if (!isContextId(actorName)) {
+      return this.skip("Use a simple external actor ID such as living_room.", "Invalid actor");
     }
 
     const rawState = this.readMessageProperty(msg, this.config.stateProperty);

@@ -2,9 +2,8 @@ import { EventEmitter } from "node:events";
 import { ClickType, LSH_WIRE_PROTOCOL_MAJOR, LshProtocol } from "labo-smart-home-coordinator";
 import type { DeviceRegistrySnapshot, SystemConfig } from "labo-smart-home-coordinator";
 
-import { LshLogicNode } from "../lsh-logic";
+import { LshLogicNode, NodeOutput } from "../lsh-logic";
 import { normalizeNodeConfig } from "../lsh-logic.config";
-import { NodeOutput } from "../types";
 import {
   createMockNode,
   createMockRed,
@@ -18,7 +17,7 @@ import type { LshLogicNodeDef } from "../types";
 type InputHandler = (msg: NodeMessage, send: unknown, done: (err?: Error) => void) => void;
 type CloseHandler = (done: () => void) => void;
 type NodeRedRegister = ((RED: NodeAPI) => void) & {
-  Output: { Lsh: NodeOutput };
+  NodeOutput: typeof NodeOutput;
 };
 type NodeRedWrapper = (this: Node, config: LshLogicNodeDef) => void;
 
@@ -68,6 +67,26 @@ describe("LshLogicNode wrapper", () => {
     expect(node.__context.global.set).not.toHaveBeenCalled();
     expect(node.send).not.toHaveBeenCalled();
   });
+
+  it.each(["homie/", "homie/5/", "homie/5/local/"])(
+    "separates lifecycle and LSH subscriptions under %s",
+    async (lshBasePath) => {
+      const node = createMockNode();
+      const instance = createInstance(node, {
+        ...defaultNodeConfig,
+        lshBasePath,
+        exportTopics: "flow",
+      });
+      await instance.flush();
+      const exported = node.__context.flow.set.mock.calls[0][1] as {
+        homie: string[];
+        lsh: string[];
+        all: string[];
+      };
+      expect(exported.homie).toEqual(["homie/5/source/$state", "homie/5/target/$state"]);
+      expect([...exported.homie, ...exported.lsh].sort()).toEqual(exported.all);
+    },
+  );
 
   afterEach(async () => {
     await Promise.allSettled(
@@ -570,7 +589,8 @@ describe("LshLogicNode wrapper", () => {
     register(red);
 
     expect(red.nodes.registerType).toHaveBeenCalledWith("lsh-logic", expect.any(Function));
-    expect(register.Output.Lsh).toBe(NodeOutput.LshCommands);
+    expect(register.NodeOutput).toBe(NodeOutput);
+    expect(register).not.toHaveProperty("Output");
 
     const wrapper = (red.nodes.registerType as jest.Mock).mock.calls[0][1] as NodeRedWrapper;
     wrapper.call(node as unknown as Node, {

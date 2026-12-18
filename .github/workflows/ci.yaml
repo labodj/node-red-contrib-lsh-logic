@@ -44,10 +44,19 @@ jobs:
             range="$BASE..$GITHUB_SHA"
           fi
           if [[ -n "$BASE" && -n "$range" ]] &&
-             git diff --no-renames --quiet "$range" -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)images/**/*.webp' &&
+             git diff --no-renames --quiet "$range" -- . \
+               ':(exclude)CITATION.cff' ':(exclude,glob)*.md' \
+               ':(exclude,glob)docs/**/*.md' ':(exclude,glob)examples/**/*.md' ':(exclude,glob).github/releases/*.md' \
+               ':(exclude,glob)assets/**/*.webp' ':(exclude,glob)images/**/*.webp' &&
              changed=$(git diff --no-renames --name-only "$range" -- .) && [[ -n "$changed" ]]; then
             echo "docs-only=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Check the release citation against the package
+        if: matrix.node == 26
+        run: |
+          version=$(jq -er .version package.json)
+          grep -Fxq "version: \"$version\"" CITATION.cff
 
       - name: Use Node.js ${{ matrix.node }}
         if: &run-node matrix.node == 26 || steps.changes.outputs.docs-only != 'true'
@@ -106,6 +115,26 @@ jobs:
         working-directory: ${{ runner.temp }}/tested-package
         run: *test-consumer
 
+      # End of shared package checks
+      - name: Set up Node 24 for the editor
+        if: &editor matrix.node == 26 && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Open the installed editor in Node-RED 4 and 5
+        if: *editor
+        working-directory: ${{ runner.temp }}/tested-package
+        run: |
+          CHROME_BIN=$(command -v google-chrome)
+          export CHROME_BIN
+          for version in 4.1.19 5.0.11; do
+            consumer=$(mktemp -d)
+            npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund ./*.tgz "node-red@$version" playwright@1.62.1
+            (cd "$consumer" && node < "$GITHUB_WORKSPACE/.github/scripts/test-editor.cjs")
+          done
+
       - name: Save tested release package
         if: matrix.node == 26 && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -123,6 +152,8 @@ jobs:
     permissions:
       id-token: write # Required for OIDC (Trusted Publishing)
       contents: write # Required for GitHub Releases
+    env:
+      RELEASE_NOTES: .github/releases/${{ github.ref_name }}.md
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -174,6 +205,7 @@ jobs:
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           name: node-red-contrib-lsh-logic ${{ github.ref_name }}
+          body_path: ${{ hashFiles(env.RELEASE_NOTES) && env.RELEASE_NOTES || '' }}
           generate_release_notes: true
           files: ${{ steps.npm_release.outputs.archive }}
           fail_on_unmatched_files: true
