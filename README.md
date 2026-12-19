@@ -1,8 +1,9 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)"
-  srcset="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-dark.webp"
-><img width="96" height="96" alt=""
-  src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic.webp"
-></picture><br>LSH Logic for Node-RED</h1>
+<p align="center">
+  <img width="96" height="96" alt=""
+    src="https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/assets/lsh-logic.svg">
+</p>
+
+<h1 align="center">LSH Logic for Node-RED</h1>
 
 <p align="center">
   <a href="https://homieiot.github.io/"><img
@@ -28,8 +29,8 @@ The node runs the [Coordinator](https://github.com/labodj/labo-smart-home-coordi
 in your flow. It receives button presses and sends commands over MQTT.
 Use one coordinator per group of controllers to avoid duplicate actions.
 
-**[Install the nodes](#install)** · [Connect a flow](#basic-wiring) ·
-[Configure an action](#configure-the-node)
+**[Install the nodes](#jump-install)** · [Connect a flow](#jump-basic-wiring) ·
+[Configure an action](#jump-configure-the-node)
 
 ## When to Use It
 
@@ -40,12 +41,14 @@ Node-RED connects to the same MQTT broker as the bridges.
 The main node handles presses across controllers. Two optional helpers let
 you include devices such as a Zigbee bulb in the same flow.
 
-- [External State](#external-state-helper) remembers whether the bulb is on
+- [External State](#jump-external-state-helper) remembers whether the bulb is on
   so a button can toggle it correctly.
-- [Actuator Sync](#actuator-sync-helper) can switch the relay that powers
+- [Actuator Sync](#jump-actuator-sync-helper) can switch the relay that powers
   the bulb when its state changes in another app.
 
 ![LSH Logic node and its five outputs](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-logic-node.webp)
+
+<a id="jump-install"></a>
 
 ## Install
 
@@ -61,6 +64,8 @@ Use [Node.js 24 for a new Node-RED installation](https://nodered.org/docs/faq/no
 The package itself supports Node.js 18 or newer. Node-RED 5 requires Node.js 22.9 or later.
 If you have a launcher project, [import its disabled flow](https://github.com/labodj/labo-smart-home/blob/main/GETTING_STARTED.md#first-node-red-flow)
 for a new installation. For an existing node, use **Import Stack Config** below.
+
+<a id="jump-basic-wiring"></a>
 
 ## Basic Wiring
 
@@ -98,6 +103,8 @@ In **System Config**, replace the sample devices `device1` and `device2` and the
 action targets with your controller names and actuator IDs. Connect a Debug node
 to output 4 before deploying. Its subscribe message should include
 `LSH/<your-device>/state` with the default topic root.
+
+<a id="jump-configure-the-node"></a>
 
 ## Configure the Node
 
@@ -171,6 +178,8 @@ The second output is deliberately protocol-neutral. The node emits the intended
 state; your surrounding flow decides how a Zigbee light, Tasmota plug, Home
 Assistant service, or local script should receive it.
 
+<a id="jump-external-state-helper"></a>
+
 ## External State Helper
 
 ![LSH External State node](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/lsh-external-state-node.webp)
@@ -199,6 +208,8 @@ For a manual installation, import
 [examples/lsh-external-state.json](https://github.com/labodj/node-red-contrib-lsh-logic/blob/main/examples/lsh-external-state.json)
 
 ![External State Flow](https://raw.githubusercontent.com/labodj/node-red-contrib-lsh-logic/main/images/external-state-flow.webp)
+
+<a id="jump-actuator-sync-helper"></a>
 
 ## Actuator Sync Helper
 

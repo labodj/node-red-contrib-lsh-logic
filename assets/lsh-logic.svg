@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="LSH Logic for Node-RED"
+     color="#0b4248" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { color: #6ee0ca }
+      .edge { stroke: #0d1117 }
+      .logic { fill: #ff7265 }
+      .light { fill: #ffb33f }
+    }
+  </style>
+  <g class="edge" stroke="#fff">
+    <use href="#home" stroke-width="27"/>
+    <use href="#wire" stroke-width="15"/>
+  </g>
+  <g stroke="currentColor" stroke-width="21">
+    <path id="home" d="m17 120 95-82q16-14 32 0l95 82M40 104v81q0 30 30 30h36m110-111v81q0 30-30 30h-36"/>
+    <g stroke-width="10">
+      <path id="wire" d="M83 160c0-32 26-9 26-37m64 37c0-32-26-9-26-37"/>
+    </g>
+  </g>
+  <path class="logic" fill="#c5343c" fill-rule="evenodd" d="M105 82h46q12 0 12 12v22q0 12-12 12h-46q-12 0-12-12V94q0-12 12-12m23 14.3c-9.57-11.31-24.36-.87-14.79 10.44L128 119.79l14.79-13.05c9.57-11.31-5.22-21.75-14.79-10.44"/>
+  <path class="light" fill="#ffa329" d="M71 153h23q9 0 9 9v12q0 9-9 9H71q-9 0-9-9v-12q0-9 9-9m91 0h23q9 0 9 9v12q0 9-9 9h-23q-9 0-9-9v-12q0-9 9-9"/>
+</svg>

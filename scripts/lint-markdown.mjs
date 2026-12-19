@@ -62,7 +62,19 @@ for (const file of markdownFiles) {
   if (inFence) {
     errors.push(`${displayPath} has an unclosed fenced code block.`);
   }
-  if (!levelOneHeading.test(firstMeaningfulLine)) {
+  if (file === "README.md") {
+    // The Flow Library removes a leading H1, including images inside it.
+    const [logo, title = ""] = text.trimStart().split(/\n\s*\n/, 2);
+    if (!logo.includes("<img ") || !levelOneHeading.test(title)) {
+      errors.push("Start README.md with a separate logo paragraph followed by the title.");
+    }
+    // Its Markdown renderer does not give headings automatic fragment IDs.
+    for (const [, target] of text.matchAll(/\]\(#([^)]+)\)/g)) {
+      if (!text.includes(`<a id="${target}"></a>`)) {
+        errors.push(`README.md needs an anchor for #${target} in the Flow Library.`);
+      }
+    }
+  } else if (!levelOneHeading.test(firstMeaningfulLine)) {
     errors.push(`${displayPath} must start with a level-1 heading.`);
   }
   if (h1Count !== 1) {

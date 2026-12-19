@@ -47,7 +47,7 @@ jobs:
              git diff --no-renames --quiet "$range" -- . \
                ':(exclude)CITATION.cff' ':(exclude,glob)*.md' \
                ':(exclude,glob)docs/**/*.md' ':(exclude,glob)examples/**/*.md' ':(exclude,glob).github/releases/*.md' \
-               ':(exclude,glob)assets/**/*.webp' ':(exclude,glob)images/**/*.webp' &&
+               ':(exclude,glob)assets/**/*.webp' ':(exclude,glob)assets/**/*.svg' ':(exclude,glob)images/**/*.webp' &&
              changed=$(git diff --no-renames --name-only "$range" -- .) && [[ -n "$changed" ]]; then
             echo "docs-only=true" >> "$GITHUB_OUTPUT"
           fi
