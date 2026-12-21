@@ -661,7 +661,9 @@
         const renderTopicPreview = (result) => {
           const $tbody = $("#node-input-topicPreview tbody");
           const $summary = $("#node-input-topicPreviewSummary");
+          const $homie = $("#node-input-homieExample");
           $tbody.empty();
+          $homie.text("").hide();
           for (const field of Object.keys(topicFields)) {
             $("#node-input-" + field + "Validation")
               .text("")
@@ -695,6 +697,8 @@
             $summary.text(problem.message);
             return problem.message;
           }
+          const lifecycle = rows.find((row) => row.key === "homieState");
+          if (lifecycle) $homie.text(lifecycle.topic).show();
           $summary.text(`${rows.length} exact subscriptions for ${deviceCount(result.parsed)}.`);
           for (const row of rows.sort((a, b) => a.topic.localeCompare(b.topic))) {
             $("<tr>")
@@ -898,7 +902,7 @@
           scheduleSystemConfigEditorResize(node);
         } else {
           $systemConfigTextarea.show();
-          $systemConfigTextarea.on("change keyup", refreshSystemConfigTools);
+          $systemConfigTextarea.on("input change", refreshSystemConfigTools);
         }
 
         refreshConditionalFields();
@@ -991,6 +995,11 @@
       white-space: normal;
       overflow-wrap: anywhere;
       word-break: break-word;
+    }
+    #node-input-homieExample {
+      display: block;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .lsh-config-inline {
       width: 70%;
@@ -1175,12 +1184,13 @@
         type="text"
         id="node-input-homieBasePath"
         placeholder="e.g., homie/5/"
-        aria-describedby="node-input-homieBasePathValidation"
+        aria-describedby="node-input-homieBasePathValidation node-input-homieHint"
       />
       <div id="node-input-homieBasePathValidation" class="lsh-validation-error" role="alert"></div>
-      <span class="lsh-form-tip"
-        >Use one domain and version 5, for example <code>homie/5/</code>.</span
-      >
+      <span id="node-input-homieHint" class="lsh-form-tip">
+        Include the version and trailing slash, for example <code>homie/5/</code>.
+        <code id="node-input-homieExample" aria-live="polite"></code>
+      </span>
     </div>
     <div class="form-row">
       <label for="node-input-lshBasePath">LSH Base Path</label>

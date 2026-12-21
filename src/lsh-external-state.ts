@@ -486,9 +486,6 @@ export class LshExternalStateNode {
     });
   }
 
-  /**
-   * Updates the Node-RED node status with the package-wide status shape.
-   */
   private setStatus(status: StatusShape): void {
     this.node.status(status);
   }

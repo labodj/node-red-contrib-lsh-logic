@@ -76,9 +76,18 @@ async function smoke() {
     );
     const service = page.locator("#node-input-serviceTopic");
     const error = page.locator("#node-input-serviceTopicValidation");
+    const homie = page.locator("#node-input-homieBasePath");
+    const example = page.locator("#node-input-homieExample");
+    assert.equal(await example.innerText(), "homie/5/kitchen/$state");
+    await homie.fill("site/5/");
+    assert.equal(await example.innerText(), "site/5/kitchen/$state");
+    await homie.fill("site");
+    assert.equal(await example.textContent(), "");
+    await homie.fill("homie/5/");
     await service.fill("LSH/kitchen/state");
     await service.blur();
     await error.waitFor({ state: "visible" });
+    assert.equal(await example.textContent(), "");
     assert.match(await error.innerText(), /separate Service Topic/);
     assert.equal(await service.evaluate((input) => input.classList.contains("input-error")), true);
     assert.equal(
@@ -91,6 +100,7 @@ async function smoke() {
     // A paste into the base field must also clear the old Service Topic error before blur.
     await base.fill("Lab/");
     await error.waitFor({ state: "hidden" });
+    assert.equal(await example.innerText(), "homie/5/kitchen/$state");
     assert.equal(await service.evaluate((input) => input.classList.contains("input-error")), false);
     await base.fill("LSH/");
     await error.waitFor({ state: "visible" });

@@ -18,15 +18,6 @@ const ensureBuildExists = async () => {
 
 const readJsonFile = async (path) => JSON.parse(await readFile(path, "utf8"));
 
-const readOptionalJsonFile = async (path) => {
-  try {
-    return await readJsonFile(path);
-  } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
-    return null;
-  }
-};
-
 const localCoordinatorPackage = async () => {
   const args = process.argv.slice(2);
   if (!args.length) return null;
@@ -37,26 +28,12 @@ const localCoordinatorPackage = async () => {
   if (name !== "labo-smart-home-coordinator") {
     throw new Error("Expected a sibling checkout of labo-smart-home-coordinator.");
   }
+  const wrapper = await readJsonFile(join(root, "package.json"));
+  if (version !== wrapper.dependencies[name]) {
+    throw new Error("The sibling Coordinator version must match the node dependency.");
+  }
   await access(join(adjacentCoordinatorRoot, "dist", "index.js"));
   return { root: adjacentCoordinatorRoot, version };
-};
-
-const resolvedCoordinatorPackage = async (consumerDir) => {
-  const nestedPath = join(
-    consumerDir,
-    "node_modules",
-    "node-red-contrib-lsh-logic",
-    "node_modules",
-    "labo-smart-home-coordinator",
-    "package.json",
-  );
-  const nestedPackage = await readOptionalJsonFile(nestedPath);
-  if (nestedPackage !== null) {
-    return { path: nestedPath, packageJson: nestedPackage };
-  }
-
-  const rootPath = join(consumerDir, "node_modules", "labo-smart-home-coordinator", "package.json");
-  return { path: rootPath, packageJson: await readJsonFile(rootPath) };
 };
 
 const main = async () => {
@@ -84,6 +61,8 @@ const main = async () => {
     await writeFile(join(consumerDir, "package.json"), JSON.stringify({ private: true }, null, 2));
     const tarballs = coordinatorTarball === null ? [tarball] : [tarball, coordinatorTarball];
     await install(consumerDir, ...tarballs);
+    const smoke = await readFile(join(root, ".github/scripts/test-consumer.cjs"), "utf8");
+    await run(process.execPath, ["--eval", smoke], { cwd: consumerDir });
 
     await access(
       join(consumerDir, "node_modules", "node-red-contrib-lsh-logic", "dist", "lsh-logic.html"),
@@ -106,16 +85,6 @@ const main = async () => {
         "lsh-external-state.html",
       ),
     );
-    const installedCoordinator = await resolvedCoordinatorPackage(consumerDir);
-    if (localCoordinator !== null) {
-      if (installedCoordinator.packageJson.version !== localCoordinator.version) {
-        throw new Error(
-          `Node-RED package resolved coordinator ${installedCoordinator.packageJson.version} ` +
-            `from ${installedCoordinator.path}, but local coordinator is ${localCoordinator.version}. ` +
-            "Update the dependency range before release.",
-        );
-      }
-    }
     await run(
       process.execPath,
       [

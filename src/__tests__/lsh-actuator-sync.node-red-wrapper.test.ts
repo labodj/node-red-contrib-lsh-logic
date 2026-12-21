@@ -396,6 +396,11 @@ describe("LshActuatorSyncNode wrapper", () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(node.warn).toHaveBeenCalledWith("No authoritative LSH state for j1/7.");
+    expect(node.status).toHaveBeenLastCalledWith({
+      fill: "yellow",
+      shape: "ring",
+      text: "Unknown LSH state",
+    });
   });
 
   it("cancels an older deferred command when the latest input is already satisfied", () => {

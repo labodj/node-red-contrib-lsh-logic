@@ -290,7 +290,7 @@ const openStackEditor = () => {
     apply: () => event("applyStackConfig/click"),
     discard: () => event("discardStackConfig/click"),
     feedback: () => messages.get("stackConfigFeedback"),
-    refresh: () => event("systemConfigJson/change keyup"),
+    refresh: () => event("systemConfigJson/input change"),
     messages,
     save: () => {
       definition.oneditsave.call(node);
@@ -359,6 +359,13 @@ for (const generatedDir of generatedDirs) {
     const runtime = new LaboSmartHomeCoordinator({ ...settings, systemConfig });
     const expected: Record<string, unknown> = {};
     const { homieBasePath, subscriptionQos } = stack.coordinator.options;
+    const [first] = systemConfig.devices;
+    if (!first) throw new Error("Missing device in generated example");
+    const example = homieBasePath + first.name + "/$state";
+    expect(editor.messages.get("homieExample")).toBe(example);
+    expect(runtime.getSubscriptions()).toHaveProperty([example], {
+      qos: subscriptionQos.homieState,
+    });
     for (const { deviceName, topics } of Object.values(stack.controllers)) {
       for (const [field, topic] of Object.entries(topics)) {
         if (field !== "input") expected[topic] = { qos: subscriptionQos[field] };
@@ -418,6 +425,38 @@ describe("Generated stack import", () => {
       },
     };
   };
+
+  it("previews the active form and clears stale lifecycle topics", () => {
+    const editor = openStackEditor();
+    const example = () => editor.messages.get("homieExample");
+    editor.values.systemConfigJson = '{"devices":[{"name":"kitchen"},{"name":"cellar"}]}';
+    editor.refresh();
+    expect(example()).toBe("homie/5/kitchen/$state");
+    editor.load(makeStack(settings));
+    expect(example()).toBe("homie/5/kitchen/$state");
+    editor.discard();
+    expect(example()).toBe("homie/5/kitchen/$state");
+    editor.load(makeStack(settings));
+    editor.apply();
+    expect(example()).toBe("building/5/hall/$state");
+    editor.values.homieBasePath = "site/5/";
+    editor.refresh();
+    expect(example()).toBe("site/5/hall/$state");
+    for (const invalid of [
+      { homieBasePath: "site" },
+      { serviceTopic: "site/5/hall/$state" },
+      { systemConfigJson: "{" },
+      { systemConfigJson: '{"devices":[]}' },
+    ]) {
+      const before = { ...editor.values };
+      Object.assign(editor.values, invalid);
+      editor.refresh();
+      expect(example()).toBe("");
+      Object.assign(editor.values, before);
+      editor.refresh();
+      expect(example()).toBe("site/5/hall/$state");
+    }
+  });
 
   it("rejects older and incomplete documents without inheriting unsaved values", () => {
     const editor = openStackEditor();

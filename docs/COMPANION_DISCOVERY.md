@@ -33,13 +33,15 @@ owns a different topic set, and separate MQTT inputs keep that ownership obvious
 
 ## Optional LSH v5 Discovery Settings
 
-For LSH devices publishing Homie v5 under `homie/5/<device>/...`:
+For LSH devices publishing under `homie/5/<device>/...`, set **Homie Base Path**
+in LSH Logic to `homie/5/`. Discovery adds the version itself. Use these settings
+in the Discovery editor.
 
 | Field                  | Suggested value      |
 | ---------------------- | -------------------- |
 | Home Assistant prefix  | `homeassistant`      |
 | ID prefix              | `lsh`                |
-| Homie v5               | `homie`              |
+| Homie v5 domain        | `homie`              |
 | Versions               | v5 only              |
 | Emit subscriptions     | enabled              |
 | State sensor           | enabled              |

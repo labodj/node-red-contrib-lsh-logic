@@ -36,6 +36,11 @@ MQTT base paths must end with `/`, contain no empty segments and contain no MQTT
 wildcards. Publish topics such as `serviceTopic` must be concrete topics and
 must not end with `/`.
 
+Enter the complete base `homie/5/` in **Homie Base Path**. For a device named
+`kitchen` the editor shows `homie/5/kitchen/$state`. **Topic Diagnostics** lists
+all device topics and their QoS. An import changes these previews only after you
+apply it to the form. Select **Done** to keep the settings.
+
 ## Recommended Defaults
 
 For a typical LSH v5 setup:

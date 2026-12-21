@@ -87,7 +87,9 @@ tarball and processes a message on each runtime.
 Use `npm test` for the normal suite and `npm run test:handles` to diagnose
 leaked timers and sockets. Release tags run both checks.
 
-The standard package check uses the declared npm dependency, so you can run
-both projects' checks independently. To exercise changes across both checkouts,
+The package check resolves the exact Coordinator version from the installed node,
+including an npm installation with a nested dependency. Build and publish the library
+before updating the node's pin and lockfile. Test the pair before releasing the node.
+To exercise a local build of the declared version across both checkouts,
 run `npm run build` in `../labo-smart-home-coordinator`, then run
 `npm run verify:package -- --with-local-coordinator` here after the build finishes.
