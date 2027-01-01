@@ -187,7 +187,7 @@ jobs:
           digest-mismatch: error
 
       - name: Attest the tested files and publish the complete draft
-        uses: labodj/labo-smart-home/.github/actions/release@9dfe621cb56b075b5017145dd054048b6549fc8e
+        uses: labodj/labo-smart-home/.github/actions/release@9622dc889e7e3ef98756b24345eb5bb96738a19c
         with:
           files: node-red-contrib-lsh-logic-{version}.tgz
           require-signatures: ${{ vars.LSH_REQUIRE_SIGNATURES }}
