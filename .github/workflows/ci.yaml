@@ -202,7 +202,7 @@ jobs:
           esac
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           name: node-red-contrib-lsh-logic ${{ github.ref_name }}
           body_path: ${{ hashFiles(env.RELEASE_NOTES) && env.RELEASE_NOTES || '' }}
