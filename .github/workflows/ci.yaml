@@ -144,78 +144,51 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish to npm & GitHub
+    name: Publish verified release
     needs: quality
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
-      id-token: write # Required for OIDC (Trusted Publishing)
-      contents: write # Required for GitHub Releases
-    env:
-      RELEASE_NOTES: .github/releases/${{ github.ref_name }}.md
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - name: Checkout repository
+      - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - name: Use Node.js LTS
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up npm trusted publishing
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "lts/*"
           registry-url: "https://registry.npmjs.org"
-          cache: "npm"
+          package-manager-cache: false
 
-      - name: Download tested package
+      - name: Verify the pinned dependency on npm
+        env:
+          DEPENDENCY: labo-smart-home-coordinator
+        run: |
+          version=$(jq -er --arg name "$DEPENDENCY" '.dependencies[$name]' package.json)
+          test "$(npm view "$DEPENDENCY@$version" version)" = "$version"
+
+      - name: Download npm-package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: npm-package
-          path: tested-package
+          path: ${{ runner.temp }}/release-assets
+          digest-mismatch: error
 
-      - name: Verify version matches tag
-        run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG_VERSION=${GITHUB_REF#refs/tags/v}
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "Error: package.json version ($PKG_VERSION) does not match tag version ($TAG_VERSION)"
-            exit 1
-          fi
-
-      - name: Check whether version is already published on npm
-        id: npm_release
-        run: |
-          PKG_NAME=$(node -p "require('./package.json').name")
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          archives=(tested-package/*.tgz)
-          [[ ${#archives[@]} == 1 && -f "${archives[0]}" ]]
-          echo "archive=${archives[0]}" >> "$GITHUB_OUTPUT"
-          metadata="$RUNNER_TEMP/published.json"
-          status=$(curl --silent --show-error --retry 3 --output "$metadata" --write-out '%{http_code}' "https://registry.npmjs.org/$PKG_NAME/$PKG_VERSION")
-          case "$status" in
-            404) echo "already_published=false" >> "$GITHUB_OUTPUT" ;;
-            200)
-              expected=$(node -p "require(process.argv[1]).dist.integrity" "$metadata")
-              actual="sha512-$(openssl dgst -sha512 -binary "${archives[0]}" | openssl base64 -A)"
-              [[ "$actual" == "$expected" ]] || { echo "Published tarball differs from tested archive"; exit 1; }
-              echo "already_published=true" >> "$GITHUB_OUTPUT"
-              ;;
-            *) echo "Unexpected registry status $status"; exit 1 ;;
-          esac
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
+      - name: Attest the tested files and publish the complete draft
+        uses: labodj/labo-smart-home/.github/actions/release@9dfe621cb56b075b5017145dd054048b6549fc8e
         with:
-          name: node-red-contrib-lsh-logic ${{ github.ref_name }}
-          body_path: ${{ hashFiles(env.RELEASE_NOTES) && env.RELEASE_NOTES || '' }}
-          generate_release_notes: true
-          files: ${{ steps.npm_release.outputs.archive }}
-          fail_on_unmatched_files: true
-
-      - name: Publish to npm
-        if: steps.npm_release.outputs.already_published != 'true'
-        env:
-          ARCHIVE: ${{ steps.npm_release.outputs.archive }}
-        run: npm publish "./$ARCHIVE" --provenance
-
-      - name: Skip npm publish for existing versions
-        if: steps.npm_release.outputs.already_published == 'true'
-        run: echo "Skipping npm publish because this version is already available on npm."
+          files: node-red-contrib-lsh-logic-{version}.tgz
+          require-signatures: ${{ vars.LSH_REQUIRE_SIGNATURES }}
+          registry: npm

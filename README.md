@@ -288,6 +288,14 @@ a broker or actuate hardware. Coordinator-only regressions, including a target
 going offline after ACK, are tested in the coordinator repository; its fixes must
 be released there before updating this package's dependency.
 
+## Verify a download
+
+For an immutable [release](https://github.com/labodj/node-red-contrib-lsh-logic/releases),
+follow **Verify the download** in its notes before using the file.
+The commands verify the attached npm tarball against the release, tag,
+public commit and publishing workflow. CI also checks the signature and
+exact tarball served by npm.
+
 ## License
 
 Apache-2.0. See
